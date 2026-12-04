@@ -19,28 +19,26 @@ const Navbar = ({ role }) => {
   };
 
   return (
-    <nav className="bg-white border-b border-gray-200 px-4 py-3 fixed top-0 left-0 right-0 z-50">
-      <div className="flex justify-between items-center">
-        <div className="flex items-center space-x-3">
-          <Link to={`/dashboard/${role}`} className="text-xl font-bold text-indigo-600">
-            SamadhanSetu
-          </Link>
-          <span className={`px-2 py-1 text-xs font-medium text-white rounded ${roleColors[role] || 'bg-gray-500'}`}>
-            {role?.toUpperCase()}
-          </span>
-        </div>
+    <nav className="genesis-nav genesis-container flex items-center justify-between">
+      <div className="flex items-center space-x-4">
+        <Link to={`/dashboard/${role}`} className="genesis-text-subhead genesis-text-primary font-bold">
+          SamadhanSetu
+        </Link>
+        <span className={`genesis-chip ${roleColors[role] || 'bg-gray-500'}`}>
+          {role?.toUpperCase()}
+        </span>
+      </div>
 
-        <div className="flex items-center space-x-4">
-          <span className="text-sm text-gray-600">
-            {user?.name}
-          </span>
-          <button
-            onClick={handleLogout}
-            className="px-3 py-1 text-sm text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
-          >
-            Logout
-          </button>
-        </div>
+      <div className="flex items-center space-x-6">
+        <span className="genesis-text-body genesis-text-secondary">
+          {user?.name}
+        </span>
+        <button
+          onClick={handleLogout}
+          className="genesis-btn-secondary"
+        >
+          Logout
+        </button>
       </div>
     </nav>
   );
