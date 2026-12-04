@@ -1,12 +1,12 @@
 const express = require('express');
+const path = require('path');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const connectDB = require('./config/db');
-const errorHandler = require('./middleware/errorHandler');
-const { notFound } = require('./middleware/errorHandler');
+const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 // Load env variables
-dotenv.config({ path: './config/.env' });
+dotenv.config({ path: path.join(__dirname, 'config/.env') });
 
 // Connect to database
 connectDB();
