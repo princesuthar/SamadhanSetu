@@ -1,10 +1,90 @@
-import React from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Bell, Check, CheckCheck, Trash2, Menu, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import api from '../../services/api';
 
-const Navbar = ({ role }) => {
+const Navbar = ({ role, onToggleSidebar }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [loadingNotifs, setLoadingNotifs] = useState(false);
+  const dropdownRef = useRef(null);
+
+  const fetchNotifications = useCallback(async () => {
+    if (!user) return;
+    try {
+      setLoadingNotifs(true);
+      const res = await api.get('/notifications');
+      if (res.data?.success) {
+        const items = res.data.data || [];
+        setNotifications(items);
+        setUnreadCount(
+          typeof res.data.unreadCount === 'number'
+            ? res.data.unreadCount
+            : items.filter((n) => !n.read).length
+        );
+      }
+    } catch (err) {
+      // Silently ignore transient poll errors
+    } finally {
+      setLoadingNotifs(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 30000);
+    return () => clearInterval(interval);
+  }, [fetchNotifications]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleMarkAsRead = async (id) => {
+    try {
+      await api.put(`/notifications/${id}/read`);
+      setNotifications((prev) =>
+        prev.map((n) => (n._id === id ? { ...n, read: true } : n))
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+    } catch (err) {
+      console.error('Failed to mark notification read:', err);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.put('/notifications/read-all');
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadCount(0);
+    } catch (err) {
+      console.error('Failed to mark all notifications read:', err);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await api.delete(`/notifications/${id}`);
+      const target = notifications.find((n) => n._id === id);
+      setNotifications((prev) => prev.filter((n) => n._id !== id));
+      if (target && !target.read) {
+        setUnreadCount((c) => Math.max(0, c - 1));
+      }
+    } catch (err) {
+      console.error('Failed to delete notification:', err);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -12,35 +92,164 @@ const Navbar = ({ role }) => {
   };
 
   const roleColors = {
-    citizen: 'bg-green-500',
-    university: 'bg-blue-500',
-    industry: 'bg-purple-500',
-    admin: 'bg-red-500'
+    citizen: 'bg-emerald-600',
+    university: 'bg-indigo-600',
+    industry: 'bg-purple-600',
+    admin: 'bg-rose-600'
+  };
+
+  const statusBadge = {
+    verified: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    pending: 'bg-amber-50 text-amber-700 border-amber-200',
+    suspended: 'bg-red-50 text-red-700 border-red-200'
   };
 
   return (
-    <nav className="bg-white border-b border-gray-200 px-4 py-3 fixed top-0 left-0 right-0 z-50">
-      <div className="flex justify-between items-center">
-        <div className="flex items-center space-x-3">
-          <Link to={`/dashboard/${role}`} className="text-xl font-bold text-indigo-600">
-            SamadhanSetu
-          </Link>
-          <span className={`px-2 py-1 text-xs font-medium text-white rounded ${roleColors[role] || 'bg-gray-500'}`}>
-            {role?.toUpperCase()}
+    <nav className="genesis-nav genesis-container fixed top-0 left-0 right-0 z-30 flex items-center justify-between">
+      <div className="flex items-center space-x-3">
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            className="lg:hidden p-2 rounded-md text-gray-600 hover:bg-gray-100"
+            aria-label="Toggle navigation"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
+        <Link to={`/dashboard/${role}`} className="text-xl font-bold text-gray-900 tracking-tight">
+          Samadhan<span className="text-indigo-600">Setu</span>
+        </Link>
+        <span className={`genesis-chip ${roleColors[role] || 'bg-gray-600'}`}>
+          {role?.toUpperCase()}
+        </span>
+      </div>
+
+      <div className="flex items-center space-x-4">
+        {user?.accountStatus && (
+          <span
+            className={`hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border capitalize ${
+              statusBadge[user.accountStatus] || 'bg-gray-100 text-gray-700 border-gray-200'
+            }`}
+          >
+            {user.accountStatus}
           </span>
+        )}
+
+        {/* Notification Bell */}
+        <div className="relative" ref={dropdownRef}>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !dropdownOpen;
+              setDropdownOpen(next);
+              if (next) fetchNotifications();
+            }}
+            className="relative p-2 rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+            aria-label="Notifications"
+          >
+            <Bell className="w-5 h-5" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[11px] font-bold">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          {dropdownOpen && (
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl border border-gray-200 shadow-xl z-50 overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">Notifications</h3>
+                  <p className="text-xs text-gray-500">
+                    {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
+                  </p>
+                </div>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllRead}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    Mark all read
+                  </button>
+                )}
+              </div>
+
+              <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                {loadingNotifs && notifications.length === 0 ? (
+                  <div className="p-6 text-center text-sm text-gray-500">
+                    Loading notifications...
+                  </div>
+                ) : notifications.length === 0 ? (
+                  <div className="p-6 text-center text-sm text-gray-500">
+                    No notifications yet.
+                  </div>
+                ) : (
+                  notifications.map((notif) => (
+                    <div
+                      key={notif._id}
+                      className={`p-3.5 flex items-start justify-between gap-2 transition-colors ${
+                        notif.read ? 'bg-white' : 'bg-indigo-50/50'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          {!notif.read && (
+                            <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0" />
+                          )}
+                          <p className="text-sm font-semibold text-gray-900 truncate">
+                            {notif.title}
+                          </p>
+                        </div>
+                        <p className="text-xs text-gray-600 mt-1 break-words">
+                          {notif.message}
+                        </p>
+                        <p className="text-[11px] text-gray-400 mt-1">
+                          {new Date(notif.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!notif.read && (
+                          <button
+                            type="button"
+                            onClick={() => handleMarkAsRead(notif._id)}
+                            title="Mark as read"
+                            className="p-1 rounded text-indigo-600 hover:bg-indigo-100"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(notif._id)}
+                          title="Delete notification"
+                          className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center space-x-4">
-          <span className="text-sm text-gray-600">
-            {user?.name}
-          </span>
-          <button
-            onClick={handleLogout}
-            className="px-3 py-1 text-sm text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
-          >
-            Logout
-          </button>
-        </div>
+        <span className="hidden md:inline text-sm font-medium text-gray-700">
+          {user?.name}
+        </span>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="genesis-btn-secondary text-sm gap-1.5"
+        >
+          <LogOut className="w-4 h-4" />
+          <span className="hidden sm:inline">Logout</span>
+        </button>
       </div>
     </nav>
   );
