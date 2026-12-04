@@ -116,20 +116,3 @@ const getChallenges = asyncHandler(async (req, res) => {
 });
 
 module.exports = { createChallenge, getChallenges };
-const { protect } = require('../middleware/authMiddleware');
-const { authorize } = require('../middleware/roleMiddleware');
-const { uploadChallengeFiles } = require('../middleware/uploadMiddleware');
-const { createChallenge, getChallenges } = require('../controllers/challengeController');
-
-const router = express.Router();
-
-// Every challenge route requires a logged-in user
-router.use(protect);
-
-// POST /api/challenges - citizen submits a challenge (multipart/form-data, files in "images")
-router.post('/', authorize('citizen'), uploadChallengeFiles, createChallenge);
-
-// GET /api/challenges - citizen: own challenges, admin: all challenges (?status= filter)
-router.get('/', authorize('citizen', 'admin'), getChallenges);
-
-module.exports = router;
