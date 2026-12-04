@@ -1,0 +1,86 @@
+const asyncHandler = require('express-async-handler');
+const Challenge = require('../models/Challenge');
+const { uploadToCloudinary, deleteFromCloudinary } = require('../config/cloudinary');
+
+const fail = (res, status, message) =>
+  res.status(status).json({ success: false, message });
+
+// Trim a value coming from multipart/form-data (always strings, may be undefined)
+const clean = (value) => (typeof value === 'string' ? value.trim() : '');
+
+// @desc    Submit a new challenge (with optional images / PDFs)
+// @route   POST /api/challenges
+// @access  Private (citizen only)
+const createChallenge = asyncHandler(async (req, res) => {
+  // Only pick the fields a citizen is allowed to set.
+  // status, priority, requiredExpertise, assignedUniversity, adminRemarks and
+  // submittedBy are never taken from the request body.
+  const title = clean(req.body.title);
+  const description = clean(req.body.description);
+  const category = clean(req.body.category);
+  const state = clean(req.body.state);
+  const district = clean(req.body.district);
+  const villageOrCity = clean(req.body.villageOrCity);
+  const location = clean(req.body.location);
+
+  // ----- Validation (never trust the frontend alone) -----
+  const missing = [];
+  if (!title) missing.push('title');
+  if (!description) missing.push('description');
+  if (!category) missing.push('category');
+  if (!state) missing.push('state');
+  if (!district) missing.push('district');
+  if (!villageOrCity) missing.push('villageOrCity');
+  if (missing.length) {
+    return fail(res, 400, `Please provide: ${missing.join(', ')}`);
+  }
+
+  if (title.length < 5 || title.length > 150) {
+    return fail(res, 400, 'Title must be between 5 and 150 characters');
+  }
+  if (description.length < 20 || description.length > 2000) {
+    return fail(res, 400, 'Description must be between 20 and 2000 characters');
+  }
+  if (!Challenge.CATEGORIES.includes(category)) {
+    return fail(res, 400, `Invalid category. Allowed: ${Challenge.CATEGORIES.join(', ')}`);
+  }
+  if (location.length > 300) {
+    return fail(res, 400, 'Location cannot exceed 300 characters');
+  }
+
+  // ----- Upload files (already validated by uploadChallengeFiles middleware) -----
+  const files = req.files || [];
+  const results = await Promise.allSettled(files.map((file) => uploadToCloudinary(file)));
+
+  const uploaded = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  const failed = results.find((r) => r.status === 'rejected');
+
+  if (failed) {
+    // Remove anything that did upload, so we don't leave orphan files behind
+    await Promise.all(uploaded.map((img) => deleteFromCloudinary(img.publicId, img.resourceType)));
+    console.error('Challenge file upload failed:', failed.reason && failed.reason.message);
+    return fail(res, 502, 'File upload failed. Please try again');
+  }
+
+  // ----- Save -----
+  try {
+    const challenge = await Challenge.create({
+      title,
+      description,
+      category,
+      state,
+      district,
+      villageOrCity,
+      location,
+      images: uploaded,
+      submittedBy: req.user._id
+    });
+
+    return res.status(201).json({ success: true, data: challenge });
+  } catch (error) {
+    await Promise.all(uploaded.map((img) => deleteFromCloudinary(img.publicId, img.resourceType)));
+    throw error;
+  }
+});
+
+module.exports = { createChallenge };
