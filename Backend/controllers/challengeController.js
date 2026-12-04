@@ -115,4 +115,35 @@ const getChallenges = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, count: challenges.length, data: challenges });
 });
 
-module.exports = { createChallenge, getChallenges };
+// @desc    Get one challenge's full details (owner citizen or admin only)
+// @route   GET /api/challenges/:id
+// @access  Private (citizen, admin)
+const getChallengeById = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+    return fail(res, 400, 'Invalid challenge id');
+  }
+
+  const challenge = await Challenge.findById(id);
+  if (!challenge) {
+    return fail(res, 404, 'Challenge not found');
+  }
+
+  // Ownership check: only the citizen who submitted it, or an admin
+  const isAdmin = req.user.role === 'admin';
+  const isOwner = String(challenge.submittedBy) === String(req.user._id);
+  if (!isAdmin && !isOwner) {
+    return fail(res, 403, 'Not authorized to view this challenge');
+  }
+
+  // Populate only after access is confirmed
+  await challenge.populate([
+    { path: 'submittedBy', select: 'name email' },
+    { path: 'statusHistory.changedBy', select: 'name role' }
+  ]);
+
+  res.status(200).json({ success: true, data: challenge });
+});
+
+module.exports = { createChallenge, getChallenges, getChallengeById };

@@ -2,7 +2,7 @@ const express = require('express');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
 const { uploadChallengeFiles } = require('../middleware/uploadMiddleware');
-const { createChallenge } = require('../controllers/challengeController');
+const { createChallenge, getChallenges, getChallengeById } = require('../controllers/challengeController');
 
 const router = express.Router();
 
@@ -10,8 +10,12 @@ const router = express.Router();
 router.use(protect);
 
 // POST /api/challenges - citizen submits a challenge (multipart/form-data, files in "images")
-node -e "console.log(Object.keys(require('./controllers/challengeController')))"
-node -e "console.log(typeof require('./routes/challengeRoutes'))"
-Select-String -Path .\routes\challengeRoutes.js -Pattern "router\.(get|post)"
+router.post('/', authorize('citizen'), uploadChallengeFiles, createChallenge);
+
+// GET /api/challenges - citizen: own challenges, admin: all challenges (?status= filter)
+router.get('/', authorize('citizen', 'admin'), getChallenges);
+
+// GET /api/challenges/:id - challenge details (owner citizen or admin only)
+router.get('/:id', authorize('citizen', 'admin'), getChallengeById);
 
 module.exports = router;
