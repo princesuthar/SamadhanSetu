@@ -6,6 +6,11 @@ const {
   upsertIndustryProfile,
   getAllIndustries
 } = require('../controllers/industryController');
+const {
+  getApprovedProjects,
+  createCollaboration,
+  getMyCollaborations
+} = require('../controllers/collaborationController');
 
 const router = express.Router();
 
@@ -15,8 +20,18 @@ router.use(protect);
 // Industry profile routes
 router
   .route('/profile')
-  .get(getIndustryProfile)
+  .get(authorize('industry'), getIndustryProfile)
   .post(authorize('industry'), upsertIndustryProfile);
+
+// Industry project browsing & collaborations
+router
+  .route('/projects')
+  .get(authorize('industry', 'admin'), getApprovedProjects);
+
+router
+  .route('/collaborations')
+  .get(authorize('industry'), getMyCollaborations)
+  .post(authorize('industry'), createCollaboration);
 
 // Admin routes for industries
 router

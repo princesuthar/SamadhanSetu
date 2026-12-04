@@ -8,6 +8,7 @@ const {
   suspendUser,
   reactivateUser
 } = require('../controllers/adminController');
+const { getAnalytics } = require('../controllers/analyticsController');
 
 const router = express.Router();
 
@@ -15,25 +16,28 @@ const router = express.Router();
 router.use(protect);
 router.use(authorize('admin'));
 
+// Admin analytics route
+router.get('/analytics', getAnalytics);
+
 // Admin user management routes
 router
-  .route('/')
+  .route('/users')
   .get(getUsers);
 
 router
-  .route('/:id')
+  .route('/users/:id')
   .get(getUser);
 
 router
-  .route('/:id/verify')
+  .route('/users/:id/verify')
   .put(verifyUser);
 
 router
-  .route('/:id/suspend')
+  .route('/users/:id/suspend')
   .put(suspendUser);
 
 router
-  .route('/:id/reactivate')
+  .route('/users/:id/reactivate')
   .put(reactivateUser);
 
 module.exports = router;

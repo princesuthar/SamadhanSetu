@@ -19,12 +19,29 @@
 }
 
 /* Genesis Typography */
-.genesis-text-display { font-size: 4rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
-.genesis-text-headline { font-size: 3rem; font-weight: 700; letter-spacing: -0.04em; }
-.genesis-text-section { font-size: 2rem; font-weight: 700; }
-.genesis-text-subhead { font-size: 1.5rem; font-weight: 500; }
+.genesis-text-display { font-size: 2.25rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+.genesis-text-headline { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
+.genesis-text-section { font-size: 1.25rem; font-weight: 700; }
+.genesis-text-subhead { font-size: 0.9375rem; font-weight: 600; }
 .genesis-text-body { font-size: 0.9375rem; }
 .genesis-text-small { font-size: 0.8125rem; }
+
+/* Genesis Layout & Nav */
+.genesis-nav {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid #E8E8EC;
+  height: 4rem;
+}
+
+.genesis-container {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+.genesis-chip {
+  @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold text-white tracking-wide;
+}
 
 /* Genesis Card Component */
 .genesis-card {

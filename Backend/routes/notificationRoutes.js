@@ -3,6 +3,7 @@ const { protect } = require('../middleware/authMiddleware');
 const {
   getNotifications,
   markAsRead,
+  markAllAsRead,
   deleteNotification
 } = require('../controllers/notificationController');
 
@@ -15,6 +16,10 @@ router.use(protect);
 router
   .route('/')
   .get(getNotifications);
+
+router
+  .route('/read-all')
+  .put(markAllAsRead);
 
 router
   .route('/:id/read')

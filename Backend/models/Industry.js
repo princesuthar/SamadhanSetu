@@ -19,6 +19,14 @@ const industrySchema = new mongoose.Schema(
       type: String,
       required: [true, 'Please select a category']
     },
+    expertise: {
+      type: [String],
+      default: []
+    },
+    availableResources: {
+      type: [String],
+      default: []
+    },
     website: {
       type: String,
       match: [

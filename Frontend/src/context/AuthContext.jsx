@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import api from '../services/api';
 
 const AuthContext = createContext();
@@ -11,79 +11,103 @@ export const useAuth = () => {
   return context;
 };
 
+const normalizeUser = (data) => ({
+  id: data.id || data._id,
+  name: data.name,
+  email: data.email,
+  role: data.role,
+  accountStatus: data.accountStatus,
+  contact: data.contact
+});
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Load user from localStorage on mount
-  useEffect(() => {
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
+  const persistSession = (userData, authToken) => {
+    const normalized = normalizeUser(userData);
+    localStorage.setItem('user', JSON.stringify(normalized));
+    setUser(normalized);
+    if (authToken) {
+      localStorage.setItem('token', authToken);
+      setToken(authToken);
     }
+    return normalized;
+  };
 
-    setLoading(false);
+  const refreshUser = useCallback(async () => {
+    const storedToken = localStorage.getItem('token');
+    if (!storedToken) return null;
+    try {
+      const response = await api.get('/auth/me');
+      if (response.data?.success && response.data?.data) {
+        return persistSession(response.data.data);
+      }
+    } catch (err) {
+      // Handled by interceptor if 401
+    }
+    return null;
   }, []);
 
-  // Login function
+  // Load user from localStorage on mount and sync status with server
+  useEffect(() => {
+    const initAuth = async () => {
+      const storedToken = localStorage.getItem('token');
+      const storedUser = localStorage.getItem('user');
+
+      if (storedToken && storedUser) {
+        setToken(storedToken);
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch {
+          localStorage.removeItem('user');
+        }
+        await refreshUser();
+      }
+
+      setLoading(false);
+    };
+
+    initAuth();
+  }, [refreshUser]);
+
   const login = async (email, password) => {
-    const response = await api.post('/auth/login', { email, password });
-    const { success, data } = response.data;
+    try {
+      const response = await api.post('/auth/login', { email, password });
+      const { success, data, message } = response.data;
 
-    if (success) {
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify({
-        id: data.id,
-        name: data.name,
-        email: data.email,
-        role: data.role,
-        accountStatus: data.accountStatus
-      }));
-      setUser({
-        id: data.id,
-        name: data.name,
-        email: data.email,
-        role: data.role,
-        accountStatus: data.accountStatus
-      });
-      setToken(data.token);
+      if (success && data) {
+        persistSession(data, data.token);
+      }
+
+      return { success, data, message };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.response?.data?.message || 'Login failed. Please check your credentials.'
+      };
     }
-
-    return { success, data: response.data.data, message: response.data.message };
   };
 
-  // Register function
   const register = async (name, email, password, role, contact) => {
-    const response = await api.post('/auth/register', { name, email, password, role, contact });
-    const { success, data } = response.data;
+    try {
+      const response = await api.post('/auth/register', { name, email, password, role, contact });
+      const { success, data, message } = response.data;
 
-    if (success) {
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify({
-        id: data.id,
-        name: data.name,
-        email: data.email,
-        role: data.role,
-        accountStatus: data.accountStatus
-      }));
-      setUser({
-        id: data.id,
-        name: data.name,
-        email: data.email,
-        role: data.role,
-        accountStatus: data.accountStatus
-      });
-      setToken(data.token);
+      if (success && data) {
+        persistSession(data, data.token);
+      }
+
+      return { success, data, message };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.response?.data?.message || 'Registration failed. Please try again.'
+      };
     }
-
-    return { success, data: response.data.data, message: response.data.message };
   };
 
-  // Logout function
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -98,6 +122,7 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
+    refreshUser,
     isAuthenticated: !!user
   };
 
