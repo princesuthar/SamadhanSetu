@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './routes/ProtectedRoute';
 import PublicRoute from './routes/PublicRoute';
@@ -8,13 +8,22 @@ import PublicRoute from './routes/PublicRoute';
 import DashboardLayout from './layouts/DashboardLayout';
 import PublicLayout from './layouts/PublicLayout';
 
-// Pages
+// Auth Pages
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
+
+// Dashboards
 import CitizenDashboard from './pages/dashboard/CitizenDashboard';
 import UniversityDashboard from './pages/dashboard/UniversityDashboard';
 import IndustryDashboard from './pages/dashboard/IndustryDashboard';
 import AdminDashboard from './pages/dashboard/AdminDashboard';
+
+// Member 3 Pages (Industry, Admin, Shared Collaborations)
+import IndustryProfile from './pages/industry/IndustryProfile';
+import BrowseProjects from './pages/industry/BrowseProjects';
+import MyCollaborations from './pages/industry/MyCollaborations';
+import ManageUsers from './pages/admin/ManageUsers';
+import ManageCollaborations from './pages/shared/ManageCollaborations';
 
 function App() {
   return (
@@ -23,35 +32,46 @@ function App() {
         <Routes>
           {/* Public routes (login/register pages) */}
           <Route path="/" element={<PublicLayout />}>
+            <Route index element={<Navigate to="/login" replace />} />
             <Route path="login" element={<PublicRoute><Login /></PublicRoute>} />
             <Route path="register" element={<PublicRoute><Register /></PublicRoute>} />
           </Route>
 
-          {/* Protected dashboard routes */}
-          <Route path="/*" element={<ProtectedRoute />}>
-            <Route path="dashboard/citizen" element={
-              <DashboardLayout role="citizen">
-                <CitizenDashboard />
-              </DashboardLayout>
-            } />
-            <Route path="dashboard/university" element={
-              <DashboardLayout role="university">
-                <UniversityDashboard />
-              </DashboardLayout>
-            } />
-            <Route path="dashboard/industry" element={
-              <DashboardLayout role="industry">
-                <IndustryDashboard />
-              </DashboardLayout>
-            } />
-            <Route path="dashboard/admin" element={
-              <DashboardLayout role="admin">
-                <AdminDashboard />
-              </DashboardLayout>
-            } />
+          {/* Citizen routes */}
+          <Route element={<ProtectedRoute allowedRoles={['citizen']} />}>
+            <Route element={<DashboardLayout role="citizen" />}>
+              <Route path="/dashboard/citizen" element={<CitizenDashboard />} />
+            </Route>
           </Route>
 
-          {/* Catch-all - redirect to login */}
+          {/* University routes */}
+          <Route element={<ProtectedRoute allowedRoles={['university']} />}>
+            <Route element={<DashboardLayout role="university" />}>
+              <Route path="/dashboard/university" element={<UniversityDashboard />} />
+              <Route path="/university/collaborations" element={<ManageCollaborations />} />
+            </Route>
+          </Route>
+
+          {/* Industry routes */}
+          <Route element={<ProtectedRoute allowedRoles={['industry']} />}>
+            <Route element={<DashboardLayout role="industry" />}>
+              <Route path="/dashboard/industry" element={<IndustryDashboard />} />
+              <Route path="/industry/profile" element={<IndustryProfile />} />
+              <Route path="/industry/projects" element={<BrowseProjects />} />
+              <Route path="/industry/collaborations" element={<MyCollaborations />} />
+            </Route>
+          </Route>
+
+          {/* Admin routes */}
+          <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+            <Route element={<DashboardLayout role="admin" />}>
+              <Route path="/dashboard/admin" element={<AdminDashboard />} />
+              <Route path="/admin/users" element={<ManageUsers />} />
+              <Route path="/admin/collaborations" element={<ManageCollaborations />} />
+            </Route>
+          </Route>
+
+          {/* Catch-all - redirect to login (PublicRoute forwards logged-in users to their role dashboard) */}
           <Route path="*" element={<PublicRoute><Login /></PublicRoute>} />
         </Routes>
       </AuthProvider>

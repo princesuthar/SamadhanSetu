@@ -54,28 +54,28 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6">
-      <div className="max-w-md w-full space-y-8">
-        <div>
-          <h2 className="mt-6 text-center text-3xl font-bold text-gray-900">
-            Create your account
-          </h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
+    <div className="min-h-screen flex items-center justify-center bg-gray-100">
+      <div className="w-full max-w-md genesis-card">
+        <div className="p-8">
+          <h1 className="genesis-text-display mb-2 text-genesis-text-primary">
+            Create Account
+          </h1>
+          <p className="genesis-text-body genesis-text-secondary mb-6">
             Already have an account?{' '}
-            <Link to="/login" className="font-medium text-indigo-600 hover:underline">
+            <Link to="/login" className="text-indigo-600 hover:underline">
               Sign in
             </Link>
           </p>
-        </div>
-        {error && (
-          <div className="rounded-md bg-red-50 p-4">
-            <p className="text-sm text-red-700">{error}</p>
-          </div>
-        )}
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          <div className="space-y-4">
+
+          {error && (
+            <div className="mb-4 rounded-md bg-red-50 p-3">
+              <p className="genesis-text-body text-red-600">{error}</p>
+            </div>
+          )}
+
+          <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
-              <label htmlFor="name" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="name" className="block genesis-text-subhead genesis-text-secondary mb-2">
                 Full Name
               </label>
               <input
@@ -85,12 +85,13 @@ const Register = () => {
                 required
                 value={name}
                 onChange={handleChange}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                className="genesis-input w-full"
                 placeholder="John Doe"
               />
             </div>
+
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="email" className="block genesis-text-subhead genesis-text-secondary mb-2">
                 Email address
               </label>
               <input
@@ -101,12 +102,13 @@ const Register = () => {
                 required
                 value={email}
                 onChange={handleChange}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                className="genesis-input w-full"
                 placeholder="you@example.com"
               />
             </div>
+
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="password" className="block genesis-text-subhead genesis-text-secondary mb-2">
                 Password
               </label>
               <input
@@ -118,36 +120,38 @@ const Register = () => {
                 minLength={6}
                 value={password}
                 onChange={handleChange}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                className="genesis-input w-full"
                 placeholder="••••••••"
               />
             </div>
+
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block genesis-text-subhead genesis-text-secondary mb-2">
                 I am a...
               </label>
               <div className="flex space-x-4">
                 {['citizen', 'university', 'industry'].map((roleOption) => (
-                  <label key={roleOption} className="flex items-center">
+                  <label key={roleOption} className="flex items-center space-x-2">
                     <input
                       type="radio"
                       name="role"
                       value={roleOption}
                       checked={role === roleOption}
                       onChange={handleChange}
-                      className="h-4 w-4 text-indigo-600"
+                      className="h-4 w-4 rounded-full border-gray-300 text-indigo-600 focus:ring-indigo-500"
                     />
-                    <span className="ml-2 text-sm text-gray-700 capitalize">
+                    <span className="genesis-text-body text-gray-700 capitalize">
                       {roleOption}
                     </span>
                   </label>
                 ))}
               </div>
             </div>
+
             {role && (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div>
-                  <label htmlFor="phone" className="block text-sm font-medium text-gray-700">
+                  <label htmlFor="phone" className="block genesis-text-subhead genesis-text-secondary mb-2">
                     Phone
                   </label>
                   <input
@@ -156,12 +160,12 @@ const Register = () => {
                     type="tel"
                     value={contact.phone || ''}
                     onChange={handleContactChange}
-                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    className="genesis-input w-full"
                     placeholder="9876543210"
                   />
                 </div>
                 <div>
-                  <label htmlFor="address" className="block text-sm font-medium text-gray-700">
+                  <label htmlFor="address" className="block genesis-text-subhead genesis-text-secondary mb-2">
                     Address
                   </label>
                   <input
@@ -170,24 +174,22 @@ const Register = () => {
                     type="text"
                     value={contact.address || ''}
                     onChange={handleContactChange}
-                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    className="genesis-input w-full"
                     placeholder="Your address"
                   />
                 </div>
               </div>
             )}
-          </div>
 
-          <div>
             <button
               type="submit"
               disabled={loading || !role}
-              className="group relative flex w-full justify-center rounded-md border border-transparent bg-indigo-600 py-2 px-4 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="genesis-btn-primary w-full justify-center"
             >
               {loading ? 'Creating account...' : 'Create Account'}
             </button>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   );

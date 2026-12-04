@@ -2,11 +2,15 @@ import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
-const PublicRoute = () => {
+const PublicRoute = ({ children }) => {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return <div>Loading...</div>;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="genesis-text-subhead text-indigo-600 animate-pulse">Loading SamadhanSetu...</div>
+      </div>
+    );
   }
 
   // If user is already logged in, redirect to their dashboard
@@ -14,7 +18,7 @@ const PublicRoute = () => {
     return <Navigate to={`/dashboard/${user.role}`} replace />;
   }
 
-  return <Outlet />;
+  return children ? children : <Outlet />;
 };
 
 export default PublicRoute;
