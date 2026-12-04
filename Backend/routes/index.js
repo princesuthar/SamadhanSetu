@@ -6,6 +6,9 @@ const router = express.Router();
 // Mount routes
 router.use('/auth', authRoutes);
 
+// M1 - Citizen and Challenge Management
+router.use('/challenges', require('./challengeRoutes'));
+
 // Future routes will be added here
 // router.use('/industry', industryRoutes);
 // router.use('/notifications', notificationRoutes);
