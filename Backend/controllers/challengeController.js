@@ -146,4 +146,99 @@ const getChallengeById = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, data: challenge });
 });
 
-module.exports = { createChallenge, getChallenges, getChallengeById };
+// @desc    Edit and resubmit a challenge that the admin marked as "needs_info"
+// @route   PUT /api/challenges/:id
+// @access  Private (citizen who owns it)
+// Body (multipart/form-data): any of title, description, category, state, district,
+// villageOrCity, location; optional removeImages (publicId, repeat the key for many);
+// optional new files in "images". The challenge goes back to status "submitted".
+const updateChallenge = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+    return fail(res, 400, 'Invalid challenge id');
+  }
+
+  const challenge = await Challenge.findById(id);
+  if (!challenge) {
+    return fail(res, 404, 'Challenge not found');
+  }
+  if (String(challenge.submittedBy) !== String(req.user._id)) {
+    return fail(res, 403, 'Not authorized to edit this challenge');
+  }
+  if (challenge.status !== 'needs_info') {
+    return fail(res, 400, 'Only challenges that need more information can be edited');
+  }
+
+  // ----- Validate the fields that were sent (only these may be changed) -----
+  const updates = {};
+  for (const field of ['title', 'description', 'category', 'state', 'district', 'villageOrCity', 'location']) {
+    if (req.body[field] === undefined) continue;
+    const value = clean(req.body[field]);
+
+    if (!value && field !== 'location') {
+      return fail(res, 400, `${field} cannot be empty`);
+    }
+    if (field === 'title' && (value.length < 5 || value.length > 150)) {
+      return fail(res, 400, 'Title must be between 5 and 150 characters');
+    }
+    if (field === 'description' && (value.length < 20 || value.length > 2000)) {
+      return fail(res, 400, 'Description must be between 20 and 2000 characters');
+    }
+    if (field === 'category' && !Challenge.CATEGORIES.includes(value)) {
+      return fail(res, 400, `Invalid category. Allowed: ${Challenge.CATEGORIES.join(', ')}`);
+    }
+    if (field === 'location' && value.length > 300) {
+      return fail(res, 400, 'Location cannot exceed 300 characters');
+    }
+    updates[field] = value;
+  }
+
+  // ----- Work out which existing files to keep / remove -----
+  const removeIds = [].concat(req.body.removeImages || []).filter((v) => typeof v === 'string');
+  const removed = challenge.images.filter((img) => removeIds.includes(img.publicId));
+  const kept = challenge.images.filter((img) => !removeIds.includes(img.publicId));
+  const newFiles = req.files || [];
+
+  if (kept.length + newFiles.length > 5) {
+    return fail(res, 400, 'A challenge can have a maximum of 5 files in total');
+  }
+  if (Object.keys(updates).length === 0 && removed.length === 0 && newFiles.length === 0) {
+    return fail(res, 400, 'No changes provided');
+  }
+
+  // ----- Upload new files -----
+  const results = await Promise.allSettled(newFiles.map((file) => uploadToCloudinary(file)));
+  const uploaded = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  const failed = results.find((r) => r.status === 'rejected');
+
+  if (failed) {
+    await Promise.all(uploaded.map((img) => deleteFromCloudinary(img.publicId, img.resourceType)));
+    console.error('Challenge file upload failed:', failed.reason && failed.reason.message);
+    return fail(res, 502, 'File upload failed. Please try again');
+  }
+
+  // ----- Apply changes and resubmit -----
+  Object.assign(challenge, updates);
+  challenge.images = [...kept.map((img) => img.toObject()), ...uploaded];
+  challenge.status = 'submitted';
+  challenge.statusHistory.push({
+    status: 'submitted',
+    remarks: 'Resubmitted by citizen',
+    changedBy: req.user._id
+  });
+
+  try {
+    await challenge.save();
+  } catch (error) {
+    await Promise.all(uploaded.map((img) => deleteFromCloudinary(img.publicId, img.resourceType)));
+    throw error;
+  }
+
+  // Only delete removed files from Cloudinary after the save succeeded
+  await Promise.all(removed.map((img) => deleteFromCloudinary(img.publicId, img.resourceType)));
+
+  res.status(200).json({ success: true, data: challenge });
+});
+
+module.exports = { createChallenge, getChallenges, getChallengeById, updateChallenge };
