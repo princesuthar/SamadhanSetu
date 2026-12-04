@@ -10,6 +10,8 @@ const router = express.Router();
 router.use(protect);
 
 // POST /api/challenges - citizen submits a challenge (multipart/form-data, files in "images")
-router.post('/', authorize('citizen'), uploadChallengeFiles, createChallenge);
+node -e "console.log(Object.keys(require('./controllers/challengeController')))"
+node -e "console.log(typeof require('./routes/challengeRoutes'))"
+Select-String -Path .\routes\challengeRoutes.js -Pattern "router\.(get|post)"
 
 module.exports = router;

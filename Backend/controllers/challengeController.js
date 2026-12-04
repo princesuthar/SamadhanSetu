@@ -83,4 +83,53 @@ const createChallenge = asyncHandler(async (req, res) => {
   }
 });
 
-module.exports = { createChallenge };
+// @desc    List challenges (citizen: own only, admin: all). Optional ?status= filter
+// @route   GET /api/challenges
+// @access  Private (citizen, admin)
+const getChallenges = asyncHandler(async (req, res) => {
+  const filter = {};
+
+  // Access control: a citizen can only ever see their own challenges
+  if (req.user.role === 'citizen') {
+    filter.submittedBy = req.user._id;
+  }
+
+  // Optional status filter, e.g. /api/challenges?status=approved
+  const { status } = req.query;
+  if (status !== undefined && status !== '') {
+    if (typeof status !== 'string' || !Challenge.STATUSES.includes(status)) {
+      return fail(res, 400, `Invalid status. Allowed: ${Challenge.STATUSES.join(', ')}`);
+    }
+    filter.status = status;
+  }
+
+  let query = Challenge.find(filter).select('-statusHistory').sort({ createdAt: -1 });
+
+  // Admin needs to know who submitted each challenge
+  if (req.user.role === 'admin') {
+    query = query.populate('submittedBy', 'name email');
+  }
+
+  const challenges = await query;
+
+  res.status(200).json({ success: true, count: challenges.length, data: challenges });
+});
+
+module.exports = { createChallenge, getChallenges };
+const { protect } = require('../middleware/authMiddleware');
+const { authorize } = require('../middleware/roleMiddleware');
+const { uploadChallengeFiles } = require('../middleware/uploadMiddleware');
+const { createChallenge, getChallenges } = require('../controllers/challengeController');
+
+const router = express.Router();
+
+// Every challenge route requires a logged-in user
+router.use(protect);
+
+// POST /api/challenges - citizen submits a challenge (multipart/form-data, files in "images")
+router.post('/', authorize('citizen'), uploadChallengeFiles, createChallenge);
+
+// GET /api/challenges - citizen: own challenges, admin: all challenges (?status= filter)
+router.get('/', authorize('citizen', 'admin'), getChallenges);
+
+module.exports = router;
