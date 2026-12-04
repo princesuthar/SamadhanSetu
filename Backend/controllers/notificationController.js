@@ -9,9 +9,12 @@ const getNotifications = asyncHandler(async (req, res) => {
   const notifications = await Notification.find({ userId: req.user.id })
     .sort({ createdAt: -1 });
 
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
   res.status(200).json({
     success: true,
     count: notifications.length,
+    unreadCount,
     data: notifications
   });
 });
@@ -41,6 +44,21 @@ const markAsRead = asyncHandler(async (req, res) => {
   });
 });
 
+// @desc    Mark all notifications as read
+// @route   PUT /api/notifications/read-all
+// @access  Private
+const markAllAsRead = asyncHandler(async (req, res) => {
+  await Notification.updateMany(
+    { userId: req.user.id, read: false },
+    { $set: { read: true } }
+  );
+
+  res.status(200).json({
+    success: true,
+    message: 'All notifications marked as read'
+  });
+});
+
 // @desc    Delete notification
 // @route   DELETE /api/notifications/:id
 // @access  Private
@@ -67,6 +85,7 @@ const deleteNotification = asyncHandler(async (req, res) => {
 module.exports = {
   getNotifications,
   markAsRead,
+  markAllAsRead,
   deleteNotification,
   createNotification,
   createNotificationHelper: createNotification

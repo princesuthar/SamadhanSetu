@@ -39,6 +39,9 @@ const register = asyncHandler(async (req, res) => {
   const salt = await bcrypt.genSalt(10);
   const hashedPassword = await bcrypt.hash(password, salt);
 
+  // Citizens are immediately active; university and industry require admin verification
+  const initialStatus = role === 'citizen' ? 'verified' : 'pending';
+
   // Create user
   const user = await User.create({
     name,
@@ -46,7 +49,7 @@ const register = asyncHandler(async (req, res) => {
     password: hashedPassword,
     role,
     contact,
-    accountStatus: 'pending' // New users are pending verification
+    accountStatus: initialStatus
   });
 
   // Generate token

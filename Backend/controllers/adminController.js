@@ -1,12 +1,27 @@
 const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
+const Industry = require('../models/Industry');
 const createNotification = require('../utils/createNotification');
 
 // @desc    Get all users (admin only)
 // @route   GET /api/admin/users
 // @access  Private (Admin only)
 const getUsers = asyncHandler(async (req, res) => {
-  const users = await User.find({}).select('-password');
+  const { role, accountStatus, search } = req.query;
+  const filter = {};
+
+  if (role && role !== 'all') {
+    filter.role = role;
+  }
+  if (accountStatus && accountStatus !== 'all') {
+    filter.accountStatus = accountStatus;
+  }
+  if (search && search.trim()) {
+    const regex = new RegExp(search.trim(), 'i');
+    filter.$or = [{ name: regex }, { email: regex }];
+  }
+
+  const users = await User.find(filter).select('-password').sort({ createdAt: -1 });
 
   res.status(200).json({
     success: true,
@@ -57,11 +72,17 @@ const verifyUser = asyncHandler(async (req, res) => {
   user.accountStatus = 'verified';
   await user.save();
 
+  if (user.role === 'industry') {
+    await Industry.updateMany({ user: user._id }, { verified: true });
+  }
+
   // Create notification for verified user
   await createNotification(
     user._id,
     'Account Verified',
-    'Your account has been verified. You can now access all platform features.'
+    'Your account has been verified. You can now access all platform features.',
+    'verification',
+    user._id
   );
 
   res.status(200).json({
@@ -99,11 +120,17 @@ const suspendUser = asyncHandler(async (req, res) => {
   user.accountStatus = 'suspended';
   await user.save();
 
+  if (user.role === 'industry') {
+    await Industry.updateMany({ user: user._id }, { verified: false });
+  }
+
   // Create notification for suspended user
   await createNotification(
     user._id,
     'Account Suspended',
-    'Your account has been suspended. Please contact admin for more information.'
+    'Your account has been suspended. Please contact admin for more information.',
+    'verification',
+    user._id
   );
 
   res.status(200).json({
@@ -141,11 +168,17 @@ const reactivateUser = asyncHandler(async (req, res) => {
   user.accountStatus = 'verified';
   await user.save();
 
+  if (user.role === 'industry') {
+    await Industry.updateMany({ user: user._id }, { verified: true });
+  }
+
   // Create notification for reactivated user
   await createNotification(
     user._id,
     'Account Reactivated',
-    'Your account has been reactivated. You can now access all platform features.'
+    'Your account has been reactivated. You can now access all platform features.',
+    'verification',
+    user._id
   );
 
   res.status(200).json({

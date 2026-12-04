@@ -25,7 +25,16 @@ const getIndustryProfile = asyncHandler(async (req, res) => {
 // @route   POST /api/industry/profile
 // @access  Private (Industry only)
 const upsertIndustryProfile = asyncHandler(async (req, res) => {
-  const { companyName, description, category, website, location, size } = req.body;
+  const {
+    companyName,
+    description,
+    category,
+    expertise,
+    availableResources,
+    website,
+    location,
+    size
+  } = req.body;
 
   // Validate user role
   if (req.user.role !== 'industry') {
@@ -48,12 +57,15 @@ const upsertIndustryProfile = asyncHandler(async (req, res) => {
 
   if (industry) {
     // Update existing profile
-    industry.companyName = companyName || industry.companyName;
-    industry.description = description || industry.description;
-    industry.category = category || industry.category;
-    industry.website = website || industry.website;
-    industry.location = location || industry.location;
-    industry.size = size || industry.size;
+    if (companyName !== undefined) industry.companyName = companyName;
+    if (description !== undefined) industry.description = description;
+    if (category !== undefined) industry.category = category;
+    if (expertise !== undefined) industry.expertise = expertise;
+    if (availableResources !== undefined) industry.availableResources = availableResources;
+    if (website !== undefined) industry.website = website || undefined;
+    if (location !== undefined) industry.location = location;
+    if (size !== undefined) industry.size = size;
+    industry.verified = true;
 
     const updatedIndustry = await industry.save();
 
@@ -63,19 +75,22 @@ const upsertIndustryProfile = asyncHandler(async (req, res) => {
     });
   } else {
     // Create new profile
-    const industry = await Industry.create({
+    const createdIndustry = await Industry.create({
       user: req.user.id,
       companyName,
       description,
       category,
-      website,
+      expertise: Array.isArray(expertise) ? expertise : [],
+      availableResources: Array.isArray(availableResources) ? availableResources : [],
+      website: website || undefined,
       location,
-      size
+      size,
+      verified: true
     });
 
     res.status(201).json({
       success: true,
-      data: industry
+      data: createdIndustry
     });
   }
 });

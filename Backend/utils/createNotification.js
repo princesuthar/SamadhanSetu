@@ -1,5 +1,4 @@
 const Notification = require('../models/Notification');
-const asyncHandler = require('express-async-handler');
 
 /**
  * Creates a notification for a user
@@ -8,18 +7,27 @@ const asyncHandler = require('express-async-handler');
  * @param {String} message - Notification message
  * @param {String} type - Notification type (assignment, challenge, collaboration, verification, admin)
  * @param {ObjectId} relatedId - Optional related document ID
- * @returns {Object} The created notification
+ * @returns {Promise<Object|null>} The created notification or null on invalid input/error
  */
-const createNotification = asyncHandler(async (userId, title, message, type = 'admin', relatedId = null) => {
-  const notification = await Notification.create({
-    userId,
-    title,
-    message,
-    type,
-    relatedId
-  });
+const createNotification = async (userId, title, message, type = 'admin', relatedId = null) => {
+  if (!userId || !title || !message) {
+    return null;
+  }
 
-  return notification;
-});
+  try {
+    const notification = await Notification.create({
+      userId,
+      title,
+      message,
+      type,
+      relatedId
+    });
+
+    return notification;
+  } catch (error) {
+    console.error('Failed to create notification:', error.message);
+    return null;
+  }
+};
 
 module.exports = createNotification;

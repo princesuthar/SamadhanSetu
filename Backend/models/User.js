@@ -51,7 +51,7 @@ const userSchema = new mongoose.Schema(
 
 // Prevent duplicate admin emails - admins are seeded, never self-register
 userSchema.pre('save', async function(next) {
-  if (this.role === 'admin') {
+  if (this.isNew && this.role === 'admin') {
     const existingAdmin = await mongoose.models.User.findOne({ role: 'admin' });
     if (existingAdmin) {
       throw new Error('Admin account already exists - use seed script');
