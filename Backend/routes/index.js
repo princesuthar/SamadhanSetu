@@ -8,6 +8,9 @@ router.use('/auth', authRoutes);
 router.use('/industry', require('./industryRoutes'));
 router.use('/notifications', require('./notificationRoutes'));
 
+// M1 - Citizen and Challenge Management
+router.use('/challenges', require('./challengeRoutes'));
+
 // Future routes will be added here
 router.use('/admin', require('./adminRoutes'));
 router.use('/collaborations', require('./collaborationRoutes'));
