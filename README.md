@@ -336,22 +336,32 @@ These are the planned routes. Keep names consistent between frontend and backend
 |---|---|---|
 | POST | `/api/auth/register` | Register a user |
 | POST | `/api/auth/login` | Log in |
+| GET | `/api/auth/me` | Get current logged-in user |
 
 **Citizen and Challenges**
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/challenges` | Submit a challenge |
-| GET | `/api/challenges` | Get challenges |
+| POST | `/api/challenges` | Submit a challenge (with optional images/PDFs) |
+| GET | `/api/challenges` | Get challenges (`citizen`: own, `admin`: all) |
 | GET | `/api/challenges/:id` | Get challenge details |
+| PUT | `/api/challenges/:id` | Edit and resubmit a `needs_info` challenge |
 
 **Admin**
 
 | Method | Endpoint | Description |
 |---|---|---|
+| GET | `/api/admin/users` | List all users (supports `role`, `accountStatus`, `search`) |
+| GET | `/api/admin/users/:id` | Get single user details |
+| PUT | `/api/admin/users/:id/verify` | Verify a pending user account |
+| PUT | `/api/admin/users/:id/suspend` | Suspend a user account |
+| PUT | `/api/admin/users/:id/reactivate` | Reactivate a suspended user account |
 | PUT | `/api/admin/challenges/:id/review` | Approve, reject or request changes |
 | PUT | `/api/admin/assign/:id` | Assign a university |
 | GET | `/api/admin/analytics` | Dashboard analytics |
+| GET | `/api/admin/impacts` | List recorded social impact entries |
+| POST | `/api/admin/impacts` | Record social impact for a completed project |
+| DELETE | `/api/admin/impacts/:id` | Delete a social impact record |
 
 **University**
 
@@ -362,11 +372,18 @@ These are the planned routes. Keep names consistent between frontend and backend
 | POST | `/api/teams` | Create a team |
 | POST | `/api/proposals` | Submit a proposal |
 
-**Industry**
+**Industry and Collaborations**
 
 | Method | Endpoint | Description |
 |---|---|---|
+| GET | `/api/industry/profile` | Get logged-in industry profile |
+| POST | `/api/industry/profile` | Create or update industry profile |
+| GET | `/api/industry` | List all industry profiles (admin only) |
+| GET | `/api/industry/projects` | Browse approved/active projects |
+| GET | `/api/industry/collaborations` | Get logged-in industry collaboration requests |
 | POST | `/api/industry/collaborations` | Send a collaboration request |
+| GET | `/api/collaborations` | List collaborations for admin / university review |
+| PUT | `/api/collaborations/:id/respond` | Accept or reject a collaboration request |
 
 **Projects and Notifications**
 
@@ -375,6 +392,9 @@ These are the planned routes. Keep names consistent between frontend and backend
 | POST | `/api/projects/:id/milestones` | Add a milestone |
 | PUT | `/api/projects/:id/progress` | Update progress |
 | GET | `/api/notifications` | Get notifications |
+| PUT | `/api/notifications/read-all` | Mark all notifications as read |
+| PUT | `/api/notifications/:id/read` | Mark one notification as read |
+| DELETE | `/api/notifications/:id` | Delete a notification |
 
 ---
 

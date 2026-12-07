@@ -3,7 +3,17 @@ const Collaboration = require('../models/Collaboration');
 const Industry = require('../models/Industry');
 const User = require('../models/User');
 const createNotification = require('../utils/createNotification');
+const sendEmail = require('../utils/sendEmail');
 const { getOptionalModel } = require('../utils/optionalModel');
+
+// Helper: detect field name on Project schema (M2 uses challenge/university/status; legacy uses *Id/projectStatus)
+function getProjectSchemaFields(Project) {
+  return {
+    challengePath: Project.schema.path('challenge') ? 'challenge' : 'challengeId',
+    universityPath: Project.schema.path('university') ? 'university' : 'universityId',
+    statusPath: Project.schema.path('status') ? 'status' : 'projectStatus'
+  };
+}
 
 // @desc    Browse approved/active projects for industry collaboration
 // @route   GET /api/industry/projects
@@ -20,27 +30,28 @@ const getApprovedProjects = asyncHandler(async (req, res) => {
   }
 
   const { search, status } = req.query;
+  const { challengePath, universityPath, statusPath } = getProjectSchemaFields(Project);
   const query = {};
   if (status && status !== 'all') {
-    query.projectStatus = status;
+    query[statusPath] = status;
   } else {
-    query.projectStatus = { $in: ['approved', 'in_progress', 'active', 'started'] };
+    query[statusPath] = { $in: ['approved', 'in_progress', 'active', 'started'] };
   }
 
   let projectsQuery = Project.find(query).sort({ createdAt: -1 });
   const Challenge = getOptionalModel('Challenge', '../models/Challenge');
   const University = getOptionalModel('University', '../models/University');
 
-  if (Challenge) {
+  if (Challenge && Project.schema.path(challengePath)) {
     projectsQuery = projectsQuery.populate({
-      path: 'challengeId',
+      path: challengePath,
       select: 'title description category district state priority status'
     });
   }
-  if (University) {
+  if (University && Project.schema.path(universityPath)) {
     projectsQuery = projectsQuery.populate({
-      path: 'universityId',
-      select: 'universityName location departments expertise'
+      path: universityPath,
+      select: 'universityName address location departments expertise'
     });
   }
 
@@ -49,10 +60,12 @@ const getApprovedProjects = asyncHandler(async (req, res) => {
   if (search && search.trim()) {
     const term = search.trim().toLowerCase();
     projects = projects.filter((p) => {
-      const title = (p.title || p.challengeId?.title || '').toLowerCase();
-      const desc = (p.description || p.challengeId?.description || '').toLowerCase();
-      const category = (p.challengeId?.category || '').toLowerCase();
-      const uni = (p.universityId?.universityName || '').toLowerCase();
+      const challengeDoc = p.challenge || p.challengeId;
+      const uniDoc = p.university || p.universityId;
+      const title = (p.title || challengeDoc?.title || '').toLowerCase();
+      const desc = (p.description || challengeDoc?.description || '').toLowerCase();
+      const category = (challengeDoc?.category || '').toLowerCase();
+      const uni = (uniDoc?.universityName || '').toLowerCase();
       return title.includes(term) || desc.includes(term) || category.includes(term) || uni.includes(term);
     });
   }
@@ -107,8 +120,9 @@ const createCollaboration = asyncHandler(async (req, res) => {
     resolvedTitle = resolvedTitle || project.title;
 
     const University = getOptionalModel('University', '../models/University');
-    if (University && project.universityId) {
-      const uni = await University.findById(project.universityId).select('userId user');
+    const uniRef = project.university || project.universityId;
+    if (University && uniRef) {
+      const uni = await University.findById(uniRef).select('userId user');
       universityUserId = uni?.userId || uni?.user || null;
     }
   }
@@ -176,7 +190,8 @@ const getMyCollaborations = asyncHandler(async (req, res) => {
   let query = Collaboration.find({ industryUserId: req.user.id }).sort({ createdAt: -1 });
 
   if (Project) {
-    query = query.populate('projectId', 'projectStatus progress challengeId universityId');
+    const { challengePath, universityPath, statusPath } = getProjectSchemaFields(Project);
+    query = query.populate('projectId', `${statusPath} progress title ${challengePath} ${universityPath}`);
   }
 
   const collaborations = await query.lean();
@@ -214,7 +229,8 @@ const getAllCollaborations = asyncHandler(async (req, res) => {
     if (!uni) {
       return res.status(200).json({ success: true, count: 0, data: [] });
     }
-    const uniProjects = await Project.find({ universityId: uni._id }).select('_id');
+    const { universityPath } = getProjectSchemaFields(Project);
+    const uniProjects = await Project.find({ [universityPath]: uni._id }).select('_id');
     filter.projectId = { $in: uniProjects.map((p) => p._id) };
   }
 
@@ -224,7 +240,8 @@ const getAllCollaborations = asyncHandler(async (req, res) => {
     .sort({ createdAt: -1 });
 
   if (Project) {
-    query = query.populate('projectId', 'projectStatus progress title');
+    const { statusPath } = getProjectSchemaFields(Project);
+    query = query.populate('projectId', `${statusPath} progress title`);
   }
 
   const collaborations = await query.lean();
@@ -269,13 +286,27 @@ const respondToCollaboration = asyncHandler(async (req, res) => {
   collaboration.reviewedAt = new Date();
   await collaboration.save();
 
-  await createNotification(
-    collaboration.industryUserId,
-    `Collaboration ${status === 'accepted' ? 'Accepted' : 'Rejected'}`,
-    `Your ${collaboration.supportType} collaboration request has been ${status}.${remarks ? ` Remarks: ${remarks}` : ''}`,
-    'collaboration',
-    collaboration._id
-  );
+  const notifTitle = `Collaboration ${status === 'accepted' ? 'Accepted' : 'Rejected'}`;
+  const notifMessage = `Your ${collaboration.supportType} collaboration request has been ${status}.${remarks ? ` Remarks: ${remarks}` : ''}`;
+
+  const industryUser = await User.findById(collaboration.industryUserId).select('name email');
+
+  await Promise.all([
+    createNotification(
+      collaboration.industryUserId,
+      notifTitle,
+      notifMessage,
+      'collaboration',
+      collaboration._id
+    ),
+    industryUser?.email
+      ? sendEmail({
+          to: industryUser.email,
+          subject: `SamadhanSetu — ${notifTitle}`,
+          text: `Hello ${industryUser.name},\n\n${notifMessage}\n\nRegards,\nSamadhanSetu`
+        })
+      : Promise.resolve()
+  ]);
 
   res.status(200).json({
     success: true,

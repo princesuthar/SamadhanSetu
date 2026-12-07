@@ -7,6 +7,7 @@ import {
   Handshake,
   Users,
   BarChart3,
+  Award,
   AlertTriangle,
   X
 } from 'lucide-react';
@@ -30,7 +31,8 @@ const NAV_ITEMS = {
   admin: [
     { to: '/dashboard/admin', label: 'Overview & Analytics', icon: BarChart3 },
     { to: '/admin/users', label: 'Manage Users', icon: Users },
-    { to: '/admin/collaborations', label: 'Collaborations', icon: Handshake }
+    { to: '/admin/collaborations', label: 'Collaborations', icon: Handshake },
+    { to: '/admin/impact', label: 'Social Impact', icon: Award }
   ]
 };
 
