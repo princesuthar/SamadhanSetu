@@ -87,3 +87,32 @@ const getUniversityMatches = asyncHandler(async (req, res) => {
   const verifiedUserIds = await User.find({
     role: 'university',
     accountStatus: 'verified'
+  }).distinct('_id');
+
+  const universities = await University.find({
+    user: { $in: verifiedUserIds }
+  });
+
+  // Calculate scores and exclude universities that rejected this challenge
+  const matches = rankUniversities(
+    requiredExpertise,
+    universities,
+    excludedUniversityIds
+  );
+
+  // Return universities from highest to lowest match
+  res.status(200).json({
+    success: true,
+    count: matches.length,
+    data: matches.map((match) => ({
+      universityId: match.university._id,
+      universityName: match.university.universityName,
+      expertise: match.university.expertise,
+      score: match.score,
+      matched: match.matched,
+      missing: match.missing
+    }))
+  });
+});
+
+module.exports = { getUniversityMatches };
