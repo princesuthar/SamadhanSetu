@@ -1,22 +1,24 @@
-
 const mongoose = require('mongoose');
 const asyncHandler = require('express-async-handler');
-
-  let Challenge;
-  try {
-    Challenge = require('../models/Challenge'); // Member 1's model, loaded when the endpoint is called
-  } catch (err) {
-    return res.status(501).json({ success: false, message: 'Challenge model not available yet' });
-  }
 const University = require('../models/University');
 const User = require('../models/User');
-
 const { rankUniversities } = require('../services/matchingService');
 
 // @desc    Get university recommendations for a challenge
 // @route   GET /api/universities/matches/:id
 // @access  Private (Admin only)
 const getUniversityMatches = asyncHandler(async (req, res) => {
+  // Load Member 1's model here, so the server still starts if it isn't merged yet
+  let Challenge;
+  try {
+    Challenge = require('../models/Challenge');
+  } catch (err) {
+    return res.status(501).json({
+      success: false,
+      message: 'Challenge model not available yet'
+    });
+  }
+
   // Check whether the challenge ID is valid
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
     return res.status(400).json({
@@ -35,8 +37,11 @@ const getUniversityMatches = asyncHandler(async (req, res) => {
     });
   }
 
+  const statusHistory = challenge.statusHistory || [];
+  const requiredExpertise = challenge.requiredExpertise || [];
+
   // Find university users who previously rejected this challenge
-  const rejectedByUserIds = challenge.statusHistory
+  const rejectedByUserIds = statusHistory
     .filter((entry) => entry.status === 'rejected' && entry.changedBy)
     .map((entry) => entry.changedBy);
 
@@ -51,8 +56,7 @@ const getUniversityMatches = asyncHandler(async (req, res) => {
   }).distinct('_id');
 
   // Allow approved challenges or challenges most recently rejected by a university
-  const latestHistoryEntry =
-    challenge.statusHistory[challenge.statusHistory.length - 1];
+  const latestHistoryEntry = statusHistory[statusHistory.length - 1];
 
   const latestRejectionByUniversity =
     latestHistoryEntry &&
@@ -72,7 +76,7 @@ const getUniversityMatches = asyncHandler(async (req, res) => {
   }
 
   // Required expertise must be selected by the admin
-  if (!challenge.requiredExpertise.length) {
+  if (!requiredExpertise.length) {
     return res.status(400).json({
       success: false,
       message: 'No required expertise has been assigned to this challenge'
@@ -83,32 +87,3 @@ const getUniversityMatches = asyncHandler(async (req, res) => {
   const verifiedUserIds = await User.find({
     role: 'university',
     accountStatus: 'verified'
-  }).distinct('_id');
-
-  const universities = await University.find({
-    user: { $in: verifiedUserIds }
-  });
-
-  // Calculate scores and exclude universities that rejected this challenge
-  const matches = rankUniversities(
-    challenge.requiredExpertise,
-    universities,
-    excludedUniversityIds
-  );
-
-  // Return universities from highest to lowest match
-  res.status(200).json({
-    success: true,
-    count: matches.length,
-    data: matches.map((match) => ({
-      universityId: match.university._id,
-      universityName: match.university.universityName,
-      expertise: match.university.expertise,
-      score: match.score,
-      matched: match.matched,
-      missing: match.missing
-    }))
-  });
-});
-
-module.exports = { getUniversityMatches };
