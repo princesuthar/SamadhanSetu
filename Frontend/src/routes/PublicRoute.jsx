@@ -2,7 +2,7 @@ import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
-const PublicRoute = () => {
+const PublicRoute = ({ children }) => {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -14,7 +14,8 @@ const PublicRoute = () => {
     return <Navigate to={`/dashboard/${user.role}`} replace />;
   }
 
-  return <Outlet />;
+  // Show the wrapped page (e.g. <PublicRoute><Login /></PublicRoute>), or a nested route
+  return children || <Outlet />;
 };
 
 export default PublicRoute;
