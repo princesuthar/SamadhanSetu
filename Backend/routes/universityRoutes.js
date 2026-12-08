@@ -1,0 +1,29 @@
+const express = require('express');
+const { getUniversityMatches } = require('../controllers/universityController');
+const {
+  createProfile,
+  getMyProfile,
+  updateProfile,
+  getExpertiseOptions,
+  getMyExpertise,
+  updateMyExpertise,
+} = require('../controllers/universityProfileController');
+const { protect } = require('../middleware/authMiddleware');
+const { authorize } = require('../middleware/roleMiddleware');
+
+const router = express.Router();
+
+// Matching (admin only, per WORKFLOW.md)
+router.get('/matches/:id', protect, authorize('admin'), getUniversityMatches);
+
+// Profile (university only)
+router.post('/profile', protect, authorize('university'), createProfile);
+router.get('/profile', protect, authorize('university'), getMyProfile);
+router.put('/profile', protect, authorize('university'), updateProfile);
+
+// Expertise
+router.get('/expertise/options', protect, getExpertiseOptions); // any logged-in user
+router.get('/expertise', protect, authorize('university'), getMyExpertise);
+router.put('/expertise', protect, authorize('university'), updateMyExpertise);
+
+module.exports = router;
