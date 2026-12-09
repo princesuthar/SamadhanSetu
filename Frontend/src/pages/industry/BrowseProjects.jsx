@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Search, FolderKanban, Handshake, X, CheckCircle2, AlertCircle, Info } from 'lucide-react';
+import {
+  Search,
+  FolderKanban,
+  Handshake,
+  Eye,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  MapPin,
+  GraduationCap
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
@@ -10,23 +21,28 @@ const BrowseProjects = () => {
   const [projects, setProjects] = useState([]);
   const [modelAvailable, setModelAvailable] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Modal state for collaboration request
+  // Project details modal & collaboration offer modal state
+  const [detailProject, setDetailProject] = useState(null);
   const [selectedProject, setSelectedProject] = useState(null);
   const [supportType, setSupportType] = useState('mentorship');
   const [estimatedValue, setEstimatedValue] = useState('');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchProjects = async (searchTerm = '') => {
+  const fetchProjects = async (searchTerm = '', statusVal = statusFilter) => {
     setLoading(true);
     setError('');
     try {
       const res = await api.get('/industry/projects', {
-        params: searchTerm ? { search: searchTerm } : {}
+        params: {
+          search: searchTerm || undefined,
+          status: statusVal !== 'all' ? statusVal : undefined
+        }
       });
       if (res.data?.success) {
         setProjects(res.data.data || []);
@@ -40,12 +56,12 @@ const BrowseProjects = () => {
   };
 
   useEffect(() => {
-    fetchProjects();
-  }, []);
+    fetchProjects('', statusFilter);
+  }, [statusFilter]);
 
   const handleSearch = (e) => {
     e.preventDefault();
-    fetchProjects(search);
+    fetchProjects(search, statusFilter);
   };
 
   const handleCollaborateSubmit = async (e) => {
@@ -56,7 +72,8 @@ const BrowseProjects = () => {
     setSuccessMsg('');
 
     try {
-      const title = selectedProject.title || selectedProject.challengeId?.title || 'University Project';
+      const challengeDoc = selectedProject.challenge || selectedProject.challengeId;
+      const title = selectedProject.title || challengeDoc?.title || 'University Project';
       const res = await api.post('/industry/collaborations', {
         projectId: selectedProject._id,
         projectTitle: title,
@@ -79,7 +96,7 @@ const BrowseProjects = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="genesis-text-headline text-gray-900">Browse Approved Projects</h1>
           <p className="text-sm text-gray-500 mt-1">
@@ -87,21 +104,33 @@ const BrowseProjects = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSearch} className="flex gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search projects, categories..."
-              className="genesis-input pl-9 py-2 text-sm"
-            />
-          </div>
-          <button type="submit" className="genesis-btn-secondary text-sm">
-            Search
-          </button>
-        </form>
+        <div className="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="genesis-input py-2 text-sm sm:w-40"
+          >
+            <option value="all">Active Projects</option>
+            <option value="in_progress">In Progress</option>
+            <option value="approved">Approved</option>
+          </select>
+
+          <form onSubmit={handleSearch} className="flex gap-2 flex-1">
+            <div className="relative flex-1 sm:w-64">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search projects, categories..."
+                className="genesis-input pl-9 py-2 text-sm"
+              />
+            </div>
+            <button type="submit" className="genesis-btn-secondary text-sm">
+              Search
+            </button>
+          </form>
+        </div>
       </div>
 
       {error && (
@@ -122,9 +151,9 @@ const BrowseProjects = () => {
         <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 flex items-start gap-3 text-sm text-indigo-900">
           <Info className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold">Awaiting University Project Module (Stage 4 Integration)</p>
+            <p className="font-semibold">Project Feed Ready for University Proposals</p>
             <p className="text-xs text-indigo-800 mt-0.5">
-              Once Member 2 merges the University &amp; Project models into <code>main</code>, approved university projects will automatically appear here for browsing and collaboration.
+              Approved university projects will appear here automatically as soon as the University/Project collection is populated.
             </p>
           </div>
         </div>
@@ -147,10 +176,13 @@ const BrowseProjects = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {projects.map((project) => {
-            const title = project.title || project.challengeId?.title || 'Community Solution Project';
-            const desc = project.description || project.challengeId?.description || 'No description provided.';
-            const category = project.challengeId?.category || 'General';
-            const uniName = project.universityId?.universityName || 'Assigned University';
+            const challengeDoc = project.challenge || project.challengeId;
+            const uniDoc = project.university || project.universityId;
+            const title = project.title || challengeDoc?.title || 'Community Solution Project';
+            const desc = project.description || challengeDoc?.description || 'No description provided.';
+            const category = challengeDoc?.category || 'General';
+            const uniName = uniDoc?.universityName || 'Assigned University';
+            const statusLabel = project.status || project.projectStatus || 'approved';
             const progress = typeof project.progress === 'number' ? project.progress : 0;
 
             return (
@@ -161,7 +193,7 @@ const BrowseProjects = () => {
                       {category}
                     </span>
                     <span className="text-xs font-medium text-gray-500 capitalize">
-                      {project.projectStatus || 'approved'}
+                      {statusLabel.replace('_', ' ')}
                     </span>
                   </div>
                   <h3 className="text-base font-semibold text-gray-900">{title}</h3>
@@ -183,19 +215,163 @@ const BrowseProjects = () => {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={!isVerified}
-                    onClick={() => setSelectedProject(project)}
-                    className="genesis-btn-primary w-full text-sm gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Handshake className="w-4 h-4" />
-                    <span>{isVerified ? 'Offer Collaboration' : 'Verification Required'}</span>
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDetailProject(project)}
+                      className="genesis-btn-secondary flex-1 text-sm gap-1.5"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span>Details</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!isVerified}
+                      onClick={() => setSelectedProject(project)}
+                      className="genesis-btn-primary flex-1 text-sm gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Handshake className="w-4 h-4" />
+                      <span>{isVerified ? 'Collaborate' : 'Verify First'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Project Details Modal */}
+      {detailProject && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            {(() => {
+              const ch = detailProject.challenge || detailProject.challengeId;
+              const uni = detailProject.university || detailProject.universityId;
+              const loc = uni?.address || uni?.location;
+              const progress = typeof detailProject.progress === 'number' ? detailProject.progress : 0;
+
+              return (
+                <>
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">
+                          {ch?.category || 'General'}
+                        </span>
+                        {ch?.priority && (
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 capitalize">
+                            Priority: {ch.priority}
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-xl font-bold text-gray-900">
+                        {detailProject.title || ch?.title || 'University Project'}
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDetailProject(null)}
+                      className="p-1 rounded text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-50 rounded-lg p-4 text-sm">
+                    <div className="flex items-start gap-2">
+                      <GraduationCap className="w-4 h-4 text-indigo-600 mt-0.5 shrink-0" />
+                      <div>
+                        <p className="text-xs text-gray-500">Implementing University</p>
+                        <p className="font-semibold text-gray-900">
+                          {uni?.universityName || 'Assigned University'}
+                        </p>
+                        {loc?.district && (
+                          <p className="text-xs text-gray-500">
+                            {[loc.city, loc.district, loc.state].filter(Boolean).join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-2">
+                      <MapPin className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                      <div>
+                        <p className="text-xs text-gray-500">Challenge Location</p>
+                        <p className="font-semibold text-gray-900">
+                          {[ch?.district, ch?.state].filter(Boolean).join(', ') || 'Not specified'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
+                      Problem &amp; Project Overview
+                    </h3>
+                    <p className="text-sm text-gray-700 whitespace-pre-line">
+                      {detailProject.description || ch?.description || 'No description available.'}
+                    </p>
+                  </div>
+
+                  {Array.isArray(uni?.expertise) && uni.expertise.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+                        University Expertise
+                      </h3>
+                      <div className="flex flex-wrap gap-1.5">
+                        {uni.expertise.map((exp) => (
+                          <span
+                            key={exp}
+                            className="px-2.5 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700"
+                          >
+                            {exp}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="flex justify-between text-xs text-gray-600 mb-1">
+                      <span className="font-semibold">Implementation Progress</span>
+                      <span>{progress}%</span>
+                    </div>
+                    <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-600 rounded-full"
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setDetailProject(null)}
+                      className="genesis-btn-secondary text-sm"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!isVerified}
+                      onClick={() => {
+                        const proj = detailProject;
+                        setDetailProject(null);
+                        setSelectedProject(proj);
+                      }}
+                      className="genesis-btn-primary text-sm gap-1.5 disabled:opacity-50"
+                    >
+                      <Handshake className="w-4 h-4" />
+                      <span>Offer Collaboration</span>
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
         </div>
       )}
 
@@ -217,7 +393,7 @@ const BrowseProjects = () => {
             <p className="text-sm text-gray-600">
               Project:{' '}
               <span className="font-semibold text-gray-900">
-                {selectedProject.title || selectedProject.challengeId?.title}
+                {selectedProject.title || (selectedProject.challenge || selectedProject.challengeId)?.title}
               </span>
             </p>
 
