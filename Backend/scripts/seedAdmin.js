@@ -4,7 +4,8 @@ const bcrypt = require('bcryptjs');
 const dotenv = require('dotenv');
 const User = require('../models/User');
 
-// Load env variables
+// Load env variables (root .env takes precedence)
+dotenv.config({ path: path.join(__dirname, '../.env') });
 dotenv.config({ path: path.join(__dirname, '../config/.env') });
 
 // Connect to database

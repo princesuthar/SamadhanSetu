@@ -5,7 +5,8 @@ const cors = require('cors');
 const connectDB = require('./config/db');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
-// Load env variables
+// Load env variables (root .env takes precedence over config/.env)
+dotenv.config({ path: path.join(__dirname, '.env') });
 dotenv.config({ path: path.join(__dirname, 'config/.env') });
 
 // Initialize Express app
@@ -13,6 +14,7 @@ const app = express();
 
 // Body parser
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Enable CORS (supports localhost dev ports and deployed FRONTEND_URL)
 const allowedOrigins = (

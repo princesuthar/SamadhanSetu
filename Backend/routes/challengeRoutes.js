@@ -6,7 +6,9 @@ const {
   createChallenge,
   getChallenges,
   getChallengeById,
-  updateChallenge
+  updateChallenge,
+  reviewChallenge,
+  assignUniversity
 } = require('../controllers/challengeController');
 
 const router = express.Router();
@@ -25,5 +27,12 @@ router.get('/:id', authorize('citizen', 'admin'), getChallengeById);
 
 // PUT /api/challenges/:id - citizen edits and resubmits a "needs_info" challenge
 router.put('/:id', authorize('citizen'), uploadChallengeFiles, updateChallenge);
+
+// Admin-only routes
+// PUT /api/admin/challenges/:id/review - admin approve/reject/needs_info
+router.put('/admin/challenges/:id/review', authorize('admin'), reviewChallenge);
+
+// PUT /api/admin/assign/:id - admin assign university
+router.put('/admin/assign/:id', authorize('admin'), assignUniversity);
 
 module.exports = router;

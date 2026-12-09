@@ -241,4 +241,133 @@ const updateChallenge = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, data: challenge });
 });
 
-module.exports = { createChallenge, getChallenges, getChallengeById, updateChallenge };
+// @desc    Admin review challenge (approve, reject, request info, set priority, requiredExpertise)
+// @route   PUT /api/admin/challenges/:id/review
+// @access  Private (admin only)
+const reviewChallenge = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+
+  if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+    return fail(res, 400, 'Invalid challenge id');
+  }
+
+  const challenge = await Challenge.findById(id);
+  if (!challenge) {
+    return fail(res, 404, 'Challenge not found');
+  }
+
+  const { action, priority, requiredExpertise, adminRemarks } = req.body;
+
+  // Validate action
+  const validActions = ['approve', 'reject', 'needs_info'];
+  if (!action || !validActions.includes(action)) {
+    return fail(res, 400, `Invalid action. Must be one of: ${validActions.join(', ')}`);
+  }
+
+  // Validate priority if provided
+  if (priority && !Challenge.PRIORITIES.includes(priority)) {
+    return fail(res, 400, `Invalid priority. Allowed: ${Challenge.PRIORITIES.join(', ')}`);
+  }
+
+  // Validate requiredExpertise if provided
+  if (requiredExpertise) {
+    if (!Array.isArray(requiredExpertise)) {
+      return fail(res, 400, 'requiredExpertise must be an array');
+    }
+    const invalid = requiredExpertise.filter((e) => !Challenge.EXPERTISE.includes(e));
+    if (invalid.length > 0) {
+      return fail(res, 400, `Invalid expertise: ${invalid.join(', ')}. Allowed: ${Challenge.EXPERTISE.join(', ')}`);
+    }
+  }
+
+  // Apply changes
+  const previousStatus = challenge.status;
+  
+  if (action === 'approve') {
+    challenge.status = 'approved';
+  } else if (action === 'reject') {
+    challenge.status = 'rejected';
+  } else if (action === 'needs_info') {
+    challenge.status = 'needs_info';
+  }
+
+  if (priority) challenge.priority = priority;
+  if (requiredExpertise) challenge.requiredExpertise = requiredExpertise;
+  if (adminRemarks !== undefined) challenge.adminRemarks = adminRemarks;
+
+  // Add to status history
+  challenge.statusHistory.push({
+    status: challenge.status,
+    remarks: adminRemarks || `Challenge ${action} by admin`,
+    changedBy: req.user._id
+  });
+
+  await challenge.save();
+
+  // Populate for response
+  await challenge.populate([
+    { path: 'submittedBy', select: 'name email' },
+    { path: 'statusHistory.changedBy', select: 'name role' }
+  ]);
+
+  res.status(200).json({ success: true, data: challenge });
+});
+
+// @desc    Admin assign university to challenge
+// @route   PUT /api/admin/assign/:id
+// @access  Private (admin only)
+const assignUniversity = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { universityId } = req.body;
+
+  if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+    return fail(res, 400, 'Invalid challenge id');
+  }
+  if (!universityId || !/^[0-9a-fA-F]{24}$/.test(universityId)) {
+    return fail(res, 400, 'Valid universityId is required');
+  }
+
+  const challenge = await Challenge.findById(id);
+  if (!challenge) {
+    return fail(res, 404, 'Challenge not found');
+  }
+
+  // Verify challenge is in a state that can be assigned
+  if (!['approved', 'rejected'].includes(challenge.status)) {
+    return fail(res, 400, 'Challenge must be approved or rejected before assignment');
+  }
+
+  // Verify university exists and is verified
+  const University = require('../models/University');
+  const User = require('../models/User');
+  
+  const university = await University.findById(universityId);
+  if (!university) {
+    return fail(res, 404, 'University not found');
+  }
+
+  const uniUser = await User.findById(university.user);
+  if (!uniUser || uniUser.accountStatus !== 'verified') {
+    return fail(res, 400, 'University account must be verified');
+  }
+
+  challenge.assignedUniversity = universityId;
+  challenge.status = 'assigned';
+  challenge.statusHistory.push({
+    status: 'assigned',
+    remarks: `University assigned by admin`,
+    changedBy: req.user._id
+  });
+
+  await challenge.save();
+
+  await challenge.populate([
+    { path: 'submittedBy', select: 'name email' },
+    { path: 'assignedUniversity', select: 'universityName expertise' },
+    { path: 'statusHistory.changedBy', select: 'name role' }
+  ]);
+
+  res.status(200).json({ success: true, data: challenge });
+});
+
+module.exports = { createChallenge, getChallenges, getChallengeById, updateChallenge, reviewChallenge, assignUniversity };

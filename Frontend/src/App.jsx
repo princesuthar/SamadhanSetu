@@ -33,6 +33,8 @@ import ExpertiseManagement from './pages/university/ExpertiseManagement';
 import IndustryProfile from './pages/industry/IndustryProfile';
 import BrowseProjects from './pages/industry/BrowseProjects';
 import MyCollaborations from './pages/industry/MyCollaborations';
+
+// Admin pages
 import ManageUsers from './pages/admin/ManageUsers';
 import SocialImpact from './pages/admin/SocialImpact';
 import ManageCollaborations from './pages/shared/ManageCollaborations';
