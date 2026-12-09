@@ -1,9 +1,9 @@
 import React from 'react';
-import ChallengeDetails from './pages/citizen/ChallengeDetails';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './routes/ProtectedRoute';
 import PublicRoute from './routes/PublicRoute';
+import './styles/genesis.css';
 
 // Layouts
 import DashboardLayout from './layouts/DashboardLayout';
@@ -15,12 +15,19 @@ import Register from './pages/auth/Register';
 
 // Dashboards
 import CitizenDashboard from './pages/dashboard/CitizenDashboard';
-import SubmitChallenge from './pages/citizen/SubmitChallenge';
-import MyChallenges from './pages/citizen/MyChallenges';
 import UniversityDashboard from './pages/dashboard/UniversityDashboard';
 import IndustryDashboard from './pages/dashboard/IndustryDashboard';
 import AdminDashboard from './pages/dashboard/AdminDashboard';
+
+// Member 1 Pages (Citizen & Admin Challenge Review)
+import SubmitChallenge from './pages/citizen/SubmitChallenge';
+import MyChallenges from './pages/citizen/MyChallenges';
+import ChallengeDetails from './pages/citizen/ChallengeDetails';
 import AdminChallengeReview from './pages/admin/AdminChallengeReview';
+
+// Member 2 Pages (University Profile & Expertise)
+import UniversityProfile from './pages/university/UniversityProfile';
+import ExpertiseManagement from './pages/university/ExpertiseManagement';
 
 // Member 3 Pages (Industry, Admin, Shared Collaborations)
 import IndustryProfile from './pages/industry/IndustryProfile';
@@ -32,7 +39,7 @@ import ManageCollaborations from './pages/shared/ManageCollaborations';
 
 function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
         <Routes>
           {/* Public routes (login/register pages) */}
@@ -56,6 +63,8 @@ function App() {
           <Route element={<ProtectedRoute allowedRoles={['university']} />}>
             <Route element={<DashboardLayout role="university" />}>
               <Route path="/dashboard/university" element={<UniversityDashboard />} />
+              <Route path="/university/profile" element={<UniversityProfile />} />
+              <Route path="/university/expertise" element={<ExpertiseManagement />} />
               <Route path="/university/collaborations" element={<ManageCollaborations />} />
             </Route>
           </Route>

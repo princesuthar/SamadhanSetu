@@ -1,0 +1,300 @@
+/* Genesis design system (from DESIGN.md). Classes are prefixed "ds-". */
+@import url('https://api.fontshare.com/v2/css?f[]=general-sans@700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=JetBrains+Mono:wght@400&display=swap');
+
+:root {
+  --ds-primary: #6366F1;
+  --ds-primary-hover: #4F46E5;
+  --ds-secondary: #20970B; /* reserved for the homepage brand highlight only */
+  --ds-neutral: #9C9C9C;
+  --ds-bg: #FAFAFA;
+  --ds-surface: #FFFFFF;
+  --ds-text: #0A0A0A;
+  --ds-text-secondary: #6B6B6B;
+  --ds-border: #E8E8EC;
+  --ds-success: #10B981;
+  --ds-warning: #F59E0B;
+  --ds-error: #EF4444;
+
+  --ds-font-display: 'General Sans', 'DM Sans', system-ui, sans-serif;
+  --ds-font-body: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ds-font-code: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+
+  --ds-weight-ui: 500; /* buttons and labels; set to 400 to keep the page to two weights */
+  --ds-ring: 0 0 0 3px rgba(99, 102, 241, 0.12);
+  --ds-shadow-hover: 0 8px 30px rgba(0, 0, 0, 0.08);
+  --ds-glow: 0 4px 12px rgba(99, 102, 241, 0.35);
+}
+
+/* ---------- Base ---------- */
+body {
+  margin: 0;
+  background: var(--ds-bg);
+  color: var(--ds-text);
+  font-family: var(--ds-font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+code, pre, .ds-code {
+  font-family: var(--ds-font-code);
+}
+
+/* ---------- Layout ---------- */
+.ds-container {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  box-sizing: border-box;
+}
+@media (min-width: 768px) {
+  .ds-container { padding-top: 48px; padding-bottom: 48px; }
+}
+@media (min-width: 1024px) {
+  .ds-container { padding-top: 64px; padding-bottom: 64px; }
+}
+.ds-container--narrow { max-width: 768px; }
+
+.ds-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ds-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) {
+  .ds-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.ds-form { display: flex; flex-direction: column; gap: 20px; }
+
+.ds-mb-8 { margin-bottom: 8px; }
+.ds-mb-16 { margin-bottom: 16px; }
+.ds-mb-24 { margin-bottom: 24px; }
+
+/* ---------- Typography ---------- */
+.ds-title,
+.ds-subtitle {
+  font-family: var(--ds-font-display);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ds-text);
+  margin: 0;
+}
+.ds-title { font-size: 32px; line-height: 1.15; }
+.ds-subtitle { font-size: 24px; line-height: 1.2; }
+
+.ds-small { font-size: 13px; }
+.ds-caption { font-size: 12px; }
+.ds-overline {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: var(--ds-weight-ui);
+  color: var(--ds-text-secondary);
+  margin: 0;
+}
+.ds-muted { color: var(--ds-text-secondary); }
+.ds-capitalize { text-transform: capitalize; }
+
+.ds-link {
+  color: var(--ds-primary);
+  font-weight: var(--ds-weight-ui);
+  text-decoration: none;
+}
+.ds-link:hover { text-decoration: underline; }
+
+/* ---------- Buttons ---------- */
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-family: var(--ds-font-body);
+  font-size: 14px;
+  font-weight: var(--ds-weight-ui);
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 150ms, box-shadow 150ms, background-color 150ms,
+    color 150ms, border-color 150ms;
+}
+.ds-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.ds-btn:focus-visible { outline: none; box-shadow: var(--ds-ring); }
+.ds-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.ds-btn--sm { height: 32px; padding: 0 12px; font-size: 13px; }
+.ds-btn--lg { height: 44px; padding: 0 24px; }
+
+.ds-btn--primary { background: var(--ds-primary); color: var(--ds-surface); }
+.ds-btn--primary:hover:not(:disabled) {
+  background: var(--ds-primary-hover);
+  box-shadow: var(--ds-glow);
+}
+
+.ds-btn--secondary {
+  background: transparent;
+  color: var(--ds-text);
+  border-color: var(--ds-border);
+}
+.ds-btn--secondary:hover:not(:disabled) { border-color: var(--ds-neutral); }
+
+.ds-btn--ghost { background: transparent; color: var(--ds-text-secondary); }
+.ds-btn--ghost:hover:not(:disabled) { color: var(--ds-text); }
+
+.ds-btn--destructive {
+  background: transparent;
+  color: var(--ds-error);
+  border-color: var(--ds-error);
+}
+.ds-btn--destructive:hover:not(:disabled) { background: rgba(239, 68, 68, 0.06); }
+
+/* ---------- Cards ---------- */
+.ds-card {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ds-card__body { padding: 24px; }
+.ds-card__footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--ds-border);
+}
+/* Only clickable cards get the hover lift and shadow */
+.ds-card--link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  transition: transform 200ms, box-shadow 200ms;
+}
+.ds-card--link:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ds-shadow-hover);
+}
+
+/* ---------- Inputs ---------- */
+.ds-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: var(--ds-weight-ui);
+  color: var(--ds-text);
+}
+.ds-input,
+.ds-textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-family: var(--ds-font-body);
+  font-size: 14px;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.ds-textarea { resize: vertical; }
+.ds-input::placeholder,
+.ds-textarea::placeholder { color: var(--ds-neutral); }
+.ds-input:focus,
+.ds-textarea:focus {
+  outline: none;
+  border-color: var(--ds-primary);
+  box-shadow: var(--ds-ring);
+}
+.ds-input--error { border-color: var(--ds-error); }
+
+/* ---------- Alerts ---------- */
+.ds-alert {
+  padding: 12px 16px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.ds-alert--error {
+  background: rgba(239, 68, 68, 0.06);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #B91C1C;
+}
+.ds-alert--success {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #047857;
+}
+.ds-alert--warning {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #B45309;
+}
+
+/* ---------- Chips ---------- */
+.ds-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background: #F3F4F6;
+  color: #4B5563;
+  font-size: 12px;
+}
+.ds-chip--active { background: var(--ds-primary); color: var(--ds-surface); }
+.ds-chip--success { background: rgba(16, 185, 129, 0.12); color: #047857; }
+.ds-chip--warning { background: rgba(245, 158, 11, 0.14); color: #B45309; }
+.ds-chip--error { background: rgba(239, 68, 68, 0.1); color: #B91C1C; }
+.ds-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- Checkbox (round, doubles as a toggle) ---------- */
+.ds-checkbox {
+  -webkit-appearance: none;
+  appearance: none;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: 9999px;
+  background: #E5E7EB;
+  cursor: pointer;
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.ds-checkbox:checked {
+  background: var(--ds-primary)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+}
+.ds-checkbox:focus-visible { outline: none; box-shadow: var(--ds-ring); }
+
+/* ---------- Lists ---------- */
+.ds-list { display: block; }
+.ds-list__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ds-border);
+  transition: background-color 150ms;
+}
+.ds-list__row:last-child { border-bottom: 0; }
+.ds-list__row:hover { background: var(--ds-bg); }
+.ds-list__row--clickable { cursor: pointer; }
+
+/* ---------- Department rows (profile form) ---------- */
+.ds-dept-row {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+}
+@media (min-width: 768px) {
+  .ds-dept-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+}

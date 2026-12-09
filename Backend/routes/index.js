@@ -17,11 +17,11 @@ router.use('/notifications', require('./notificationRoutes'));
 router.use('/challenges', require('./challengeRoutes'));
 router.use('/admin', require('./adminChallengeRoutes'));
 
-// Future routes will be added here
+// M2 - University & Matching Management
+router.use('/universities', require('./universityRoutes'));
+
+// M3 - Admin & Collaborations
 router.use('/admin', require('./adminRoutes'));
 router.use('/collaborations', require('./collaborationRoutes'));
-// router.use('/projects', projectRoutes);
-// router.use('/challenges', challengeRoutes);
-// router.use('/assignments', assignmentRoutes);
 
 module.exports = router;
