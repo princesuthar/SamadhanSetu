@@ -1,3 +1,9 @@
+node_modules/
+.env
+config/.env
+*.log
+npm-debug.log*
+.DS_Store
 # Dependencies
 node_modules/
 
