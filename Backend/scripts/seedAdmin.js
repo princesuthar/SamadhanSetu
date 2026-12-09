@@ -1,10 +1,12 @@
 const mongoose = require('mongoose');
+const path = require('path');
 const bcrypt = require('bcryptjs');
 const dotenv = require('dotenv');
 const User = require('../models/User');
 
-// Load env variables
-dotenv.config({ path: '../config/.env' });
+// Load env variables (root .env takes precedence)
+dotenv.config({ path: path.join(__dirname, '../.env') });
+dotenv.config({ path: path.join(__dirname, '../config/.env') });
 
 // Connect to database
 mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/samadhan-setu');

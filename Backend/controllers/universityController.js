@@ -2,23 +2,14 @@ const mongoose = require('mongoose');
 const asyncHandler = require('express-async-handler');
 const University = require('../models/University');
 const User = require('../models/User');
+const Challenge = require('../models/Challenge');
+const createNotification = require('../utils/createNotification');
 const { rankUniversities } = require('../services/matchingService');
 
 // @desc    Get university recommendations for a challenge
 // @route   GET /api/universities/matches/:id
 // @access  Private (Admin only)
 const getUniversityMatches = asyncHandler(async (req, res) => {
-  // Load Member 1's model here, so the server still starts if it isn't merged yet
-  let Challenge;
-  try {
-    Challenge = require('../models/Challenge');
-  } catch (err) {
-    return res.status(501).json({
-      success: false,
-      message: 'Challenge model not available yet'
-    });
-  }
-
   // Check whether the challenge ID is valid
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
     return res.status(400).json({
@@ -115,4 +106,92 @@ const getUniversityMatches = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { getUniversityMatches };
+// @desc    University accept or reject an assigned challenge
+// @route   PUT /api/university/accept/:id
+// @access  Private (university only)
+const acceptChallenge = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { action } = req.body; // 'accept' or 'reject'
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid challenge ID' });
+  }
+
+  if (!action || !['accept', 'reject'].includes(action)) {
+    return res.status(400).json({ success: false, message: 'Action must be "accept" or "reject"' });
+  }
+
+  // Find the university profile for the logged-in user
+  const university = await University.findOne({ user: req.user._id });
+  if (!university) {
+    return res.status(404).json({ success: false, message: 'University profile not found' });
+  }
+
+  const challenge = await Challenge.findById(id);
+  if (!challenge) {
+    return res.status(404).json({ success: false, message: 'Challenge not found' });
+  }
+
+  // Verify this challenge is assigned to this university
+  if (String(challenge.assignedUniversity) !== String(university._id)) {
+    return res.status(403).json({ success: false, message: 'This challenge is not assigned to your university' });
+  }
+
+  // Verify challenge is in 'assigned' status
+  if (challenge.status !== 'assigned') {
+    return res.status(400).json({ success: false, message: 'Challenge must be in assigned status' });
+  }
+
+  if (action === 'accept') {
+    challenge.status = 'accepted';
+    challenge.statusHistory.push({
+      status: 'accepted',
+      remarks: 'Challenge accepted by university',
+      changedBy: req.user._id
+    });
+  } else {
+    challenge.status = 'rejected';
+    challenge.statusHistory.push({
+      status: 'rejected',
+      remarks: 'Challenge rejected by university',
+      changedBy: req.user._id
+    });
+    // Clear assigned university so admin can reassign
+    challenge.assignedUniversity = null;
+  }
+
+  await challenge.save();
+
+  // Notify admin
+  const admins = await User.find({ role: 'admin' }).select('_id');
+  await Promise.all(
+    admins.map((admin) =>
+      createNotification(
+        admin._id,
+        `Challenge ${action === 'accept' ? 'Accepted' : 'Rejected'}`,
+        `University ${university.universityName} has ${action}ed the challenge "${challenge.title}"`,
+        'challenge',
+        challenge._id
+      )
+    )
+  );
+
+  // Notify citizen
+  await createNotification(
+    challenge.submittedBy,
+    `Challenge ${action === 'accept' ? 'Accepted' : 'Rejected'}`,
+    `The assigned university has ${action}ed your challenge "${challenge.title}"`,
+    'challenge',
+    challenge._id
+  );
+
+  await challenge.populate([
+    { path: 'submittedBy', select: 'name email' },
+    { path: 'assignedUniversity', select: 'universityName' },
+    { path: 'statusHistory.changedBy', select: 'name role' }
+  ]);
+
+  res.status(200).json({ success: true, data: challenge });
+});
+
+module.exports = { getUniversityMatches, acceptChallenge };
