@@ -25,9 +25,14 @@ import MyChallenges from './pages/citizen/MyChallenges';
 import ChallengeDetails from './pages/citizen/ChallengeDetails';
 import AdminChallengeReview from './pages/admin/AdminChallengeReview';
 
-// Member 2 Pages (University Profile & Expertise)
+// Member 2 Pages (University)
 import UniversityProfile from './pages/university/UniversityProfile';
 import ExpertiseManagement from './pages/university/ExpertiseManagement';
+import AssignedChallenges from './pages/university/AssignedChallenges';
+import TeamManagement from './pages/university/TeamManagement';
+import ProposalSubmission from './pages/university/ProposalSubmission';
+import ProjectDashboard from './pages/university/ProjectDashboard';
+import FinalReport from './pages/university/FinalReport';
 
 // Member 3 Pages (Industry, Admin, Shared Collaborations)
 import IndustryProfile from './pages/industry/IndustryProfile';
@@ -68,6 +73,12 @@ function App() {
               <Route path="/university/profile" element={<UniversityProfile />} />
               <Route path="/university/expertise" element={<ExpertiseManagement />} />
               <Route path="/university/collaborations" element={<ManageCollaborations />} />
+              <Route path="/university/challenges" element={<AssignedChallenges />} />
+              <Route path="/university/team/:challengeId" element={<TeamManagement />} />
+              <Route path="/university/proposal/:challengeId" element={<ProposalSubmission />} />
+              <Route path="/university/project/:challengeId" element={<ProjectDashboard />} />
+              {/* The value in this URL is the CHALLENGE id, even though the page calls it projectId */}
+              <Route path="/university/final-report/:projectId" element={<FinalReport />} />
             </Route>
           </Route>
 

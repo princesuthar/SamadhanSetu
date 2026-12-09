@@ -1,5 +1,10 @@
 const express = require('express');
-const { getUniversityMatches, acceptChallenge } = require('../controllers/universityController');
+const {
+  getUniversityMatches,
+  acceptChallenge,
+  getMyChallenges,
+  getMyChallengeById,
+} = require('../controllers/universityController');
 const {
   createProfile,
   getMyProfile,
@@ -15,6 +20,10 @@ const router = express.Router();
 
 // Matching (admin only, per WORKFLOW.md)
 router.get('/matches/:id', protect, authorize('admin'), getUniversityMatches);
+
+// Challenges assigned to this university
+router.get('/challenges', protect, authorize('university'), getMyChallenges);
+router.get('/challenges/:id', protect, authorize('university'), getMyChallengeById);
 
 // University accept/reject assigned challenge
 router.put('/accept/:id', protect, authorize('university'), acceptChallenge);

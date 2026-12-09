@@ -107,6 +107,12 @@ const UniversityDashboard = () => {
       )}
 
       <div className="ds-grid ds-grid--2">
+        <Link to="/university/challenges" className="ds-card ds-card--link ds-card__body">
+          <h3 className="ds-subtitle" style={{ fontSize: 18 }}>Assigned Challenges</h3>
+          <p className="ds-small ds-muted" style={{ margin: '4px 0 0' }}>
+            Accept or reject challenges, then manage your team, proposal and project.
+          </p>
+        </Link>
         <Link to="/university/profile" className="ds-card ds-card--link ds-card__body">
           <h3 className="ds-subtitle" style={{ fontSize: 18 }}>University Profile</h3>
           <p className="ds-small ds-muted" style={{ margin: '4px 0 0' }}>
@@ -117,6 +123,12 @@ const UniversityDashboard = () => {
           <h3 className="ds-subtitle" style={{ fontSize: 18 }}>Expertise Management</h3>
           <p className="ds-small ds-muted" style={{ margin: '4px 0 0' }}>
             Choose the areas your university can help with.
+          </p>
+        </Link>
+        <Link to="/university/collaborations" className="ds-card ds-card--link ds-card__body">
+          <h3 className="ds-subtitle" style={{ fontSize: 18 }}>Collaborations</h3>
+          <p className="ds-small ds-muted" style={{ margin: '4px 0 0' }}>
+            Review collaboration requests from industry partners.
           </p>
         </Link>
       </div>
