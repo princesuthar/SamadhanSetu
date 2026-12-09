@@ -26,6 +26,8 @@ const NAV_ITEMS = {
     { to: '/dashboard/university', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/university/profile', label: 'University Profile', icon: GraduationCap },
     { to: '/university/expertise', label: 'Expertise', icon: Sparkles },
+    { to: '/university/team', label: 'Team Management', icon: Users },
+    { to: '/university/proposal', label: 'Submit Proposal', icon: Sparkles },
     { to: '/university/collaborations', label: 'Collaborations', icon: Handshake }
   ],
   industry: [
