@@ -17,7 +17,9 @@ import {
   Handshake,
   CheckCircle,
   AlertCircle,
-  ArrowRight
+  ArrowRight,
+  Award,
+  FileText
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -73,6 +75,8 @@ const AdminDashboard = () => {
   const roleCounts = analytics?.users?.byRole || {};
   const collabByType = analytics?.collaborations?.bySupportType || {};
   const challengeByStatus = analytics?.challenges?.byStatus || {};
+  const challengeByCategory = analytics?.challenges?.byCategory || {};
+  const challengeByDistrict = analytics?.challenges?.byDistrict || {};
 
   const usersChartData = {
     labels: ['Citizens', 'Universities', 'Industries', 'Admins'],
@@ -114,6 +118,30 @@ const AdminDashboard = () => {
         label: 'Challenges',
         data: Object.values(challengeByStatus),
         backgroundColor: '#10B981',
+        borderRadius: 6
+      }
+    ]
+  };
+
+  const categoryChartData = {
+    labels: Object.keys(challengeByCategory),
+    datasets: [
+      {
+        label: 'Challenges by Category',
+        data: Object.values(challengeByCategory),
+        backgroundColor: '#8B5CF6',
+        borderRadius: 6
+      }
+    ]
+  };
+
+  const districtChartData = {
+    labels: Object.keys(challengeByDistrict),
+    datasets: [
+      {
+        label: 'Challenges by District',
+        data: Object.values(challengeByDistrict),
+        backgroundColor: '#F59E0B',
         borderRadius: 6
       }
     ]
@@ -202,6 +230,68 @@ const AdminDashboard = () => {
         </div>
       </div>
 
+      {/* Stage 3 & 5: Challenge Pipeline & Social Impact Summary */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="genesis-card p-4">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase text-gray-500">
+            <span>Submitted</span>
+            <FileText className="w-4 h-4 text-gray-400" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-gray-900">
+            {loading ? '...' : challengeByStatus.submitted || 0}
+          </p>
+          <p className="text-[11px] text-gray-400 mt-0.5">Awaiting review</p>
+        </div>
+
+        <div className="genesis-card p-4">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase text-gray-500">
+            <span>Approved</span>
+            <CheckCircle className="w-4 h-4 text-emerald-500" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-gray-900">
+            {loading ? '...' : challengeByStatus.approved || 0}
+          </p>
+          <p className="text-[11px] text-gray-400 mt-0.5">Ready for matching</p>
+        </div>
+
+        <div className="genesis-card p-4">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase text-gray-500">
+            <span>Assigned</span>
+            <Building2 className="w-4 h-4 text-indigo-500" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-gray-900">
+            {loading ? '...' : challengeByStatus.assigned || 0}
+          </p>
+          <p className="text-[11px] text-gray-400 mt-0.5">Assigned to university</p>
+        </div>
+
+        <div className="genesis-card p-4">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase text-gray-500">
+            <span>Completed</span>
+            <CheckCircle className="w-4 h-4 text-indigo-600" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-gray-900">
+            {loading ? '...' : challengeByStatus.completed || 0}
+          </p>
+          <p className="text-[11px] text-gray-400 mt-0.5">
+            {analytics?.challenges?.total || 0} total challenges
+          </p>
+        </div>
+
+        <Link to="/admin/impact" className="genesis-card p-4 block hover:border-emerald-300 col-span-2 sm:col-span-1">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase text-gray-500">
+            <span>Beneficiaries</span>
+            <Award className="w-4 h-4 text-emerald-600" />
+          </div>
+          <p className="mt-2 text-xl font-bold text-emerald-700">
+            {loading ? '...' : (analytics?.impacts?.totalBeneficiaries || 0).toLocaleString()}
+          </p>
+          <p className="text-[11px] text-gray-400 mt-0.5">
+            {analytics?.impacts?.totalRecorded || 0} impact records
+          </p>
+        </Link>
+      </div>
+
       {/* Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="genesis-card p-6">
@@ -244,20 +334,52 @@ const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* Cross-Module Challenge Chart (shows automatically when M1 Challenge model is merged) */}
+      {/* Cross-Module Challenge Charts (Status, Category, District) */}
       {analytics?.challenges?.available && Object.keys(challengeByStatus).length > 0 && (
-        <div className="genesis-card p-6">
-          <h2 className="text-base font-semibold text-gray-900 mb-4">Challenges by Status</h2>
-          <div className="h-64">
-            <Bar
-              data={challengeChartData}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
-              }}
-            />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="genesis-card p-6">
+            <h2 className="text-base font-semibold text-gray-900 mb-4">Challenges by Status</h2>
+            <div className="h-60">
+              <Bar
+                data={challengeChartData}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: { legend: { display: false } },
+                  scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="genesis-card p-6">
+            <h2 className="text-base font-semibold text-gray-900 mb-4">Challenges by Category</h2>
+            <div className="h-60">
+              <Bar
+                data={categoryChartData}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: { legend: { display: false } },
+                  scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="genesis-card p-6">
+            <h2 className="text-base font-semibold text-gray-900 mb-4">Challenges by District</h2>
+            <div className="h-60">
+              <Bar
+                data={districtChartData}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: { legend: { display: false } },
+                  scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
