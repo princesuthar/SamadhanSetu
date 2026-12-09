@@ -17,8 +17,25 @@ const app = express();
 // Body parser
 app.use(express.json());
 
-// Enable CORS
-app.use(cors());
+// Enable CORS (supports localhost dev ports and deployed FRONTEND_URL)
+const allowedOrigins = (
+  process.env.FRONTEND_URL || 'http://localhost:3000,http://localhost:5173'
+)
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    credentials: true
+  })
+);
 
 // Mount routes
 app.use('/api', require('./routes/index'));

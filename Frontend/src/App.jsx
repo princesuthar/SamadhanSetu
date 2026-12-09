@@ -23,6 +23,7 @@ import IndustryProfile from './pages/industry/IndustryProfile';
 import BrowseProjects from './pages/industry/BrowseProjects';
 import MyCollaborations from './pages/industry/MyCollaborations';
 import ManageUsers from './pages/admin/ManageUsers';
+import SocialImpact from './pages/admin/SocialImpact';
 import ManageCollaborations from './pages/shared/ManageCollaborations';
 
 function App() {
@@ -68,6 +69,7 @@ function App() {
               <Route path="/dashboard/admin" element={<AdminDashboard />} />
               <Route path="/admin/users" element={<ManageUsers />} />
               <Route path="/admin/collaborations" element={<ManageCollaborations />} />
+              <Route path="/admin/impact" element={<SocialImpact />} />
             </Route>
           </Route>
 

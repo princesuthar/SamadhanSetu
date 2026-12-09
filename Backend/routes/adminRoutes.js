@@ -9,6 +9,7 @@ const {
   reactivateUser
 } = require('../controllers/adminController');
 const { getAnalytics } = require('../controllers/analyticsController');
+const { getImpacts, createImpact, deleteImpact } = require('../controllers/impactController');
 
 const router = express.Router();
 
@@ -18,6 +19,16 @@ router.use(authorize('admin'));
 
 // Admin analytics route
 router.get('/analytics', getAnalytics);
+
+// Admin social impact recording routes
+router
+  .route('/impacts')
+  .get(getImpacts)
+  .post(createImpact);
+
+router
+  .route('/impacts/:id')
+  .delete(deleteImpact);
 
 // Admin user management routes
 router
