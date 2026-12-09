@@ -7,7 +7,7 @@ const User = require('../models/User');
 const createNotification = require('../utils/createNotification');
 const { getOptionalModel } = require('../utils/optionalModel');
 
-// @desc    Submit a proposal for a challenge
+// @desc    Submit a proposal for a challenge (or resubmit after a rejection)
 // @route   POST /api/proposals
 // @access  Private (university only)
 const createProposal = asyncHandler(async (req, res) => {
@@ -47,22 +47,38 @@ const createProposal = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Team must be created before submitting a proposal' });
   }
 
-  // Check if proposal already exists
+  // A proposal that is waiting for review or already approved cannot be replaced
   const existingProposal = await Proposal.findOne({ challenge: challengeId, university: university._id });
-  if (existingProposal) {
+  if (existingProposal && existingProposal.status !== 'rejected') {
     return res.status(400).json({ success: false, message: 'Proposal already exists for this challenge' });
   }
 
-  const proposal = await Proposal.create({
-    challenge: challengeId,
-    university: university._id,
-    team: team._id,
-    solutionDescription,
-    technologies: Array.isArray(technologies) ? technologies : [],
-    budget: Number(budget) || 0,
-    timeline: timeline || '',
-    status: 'submitted'
-  });
+  let proposal;
+  const isResubmission = Boolean(existingProposal);
+
+  if (existingProposal) {
+    // Resubmission after a rejection: reuse the same record and send it back for review
+    existingProposal.team = team._id;
+    existingProposal.solutionDescription = solutionDescription;
+    existingProposal.technologies = Array.isArray(technologies) ? technologies : [];
+    existingProposal.budget = Number(budget) || 0;
+    existingProposal.timeline = timeline || '';
+    existingProposal.status = 'submitted';
+    existingProposal.adminRemarks = '';
+    existingProposal.reviewedAt = undefined;
+    proposal = await existingProposal.save();
+  } else {
+    proposal = await Proposal.create({
+      challenge: challengeId,
+      university: university._id,
+      team: team._id,
+      solutionDescription,
+      technologies: Array.isArray(technologies) ? technologies : [],
+      budget: Number(budget) || 0,
+      timeline: timeline || '',
+      status: 'submitted'
+    });
+  }
 
   // Notify admin
   const admins = await User.find({ role: 'admin' }).select('_id');
@@ -70,8 +86,8 @@ const createProposal = asyncHandler(async (req, res) => {
     admins.map((admin) =>
       createNotification(
         admin._id,
-        'New Proposal Submitted',
-        `University ${university.universityName} submitted a proposal for "${challenge.title}"`,
+        isResubmission ? 'Proposal Resubmitted' : 'New Proposal Submitted',
+        `University ${university.universityName} ${isResubmission ? 'resubmitted' : 'submitted'} a proposal for "${challenge.title}"`,
         'challenge',
         proposal._id
       )
@@ -110,7 +126,7 @@ const getProposalByChallenge = asyncHandler(async (req, res) => {
 });
 
 // @desc    Admin review proposal (approve/reject)
-// @route   PUT /api/admin/proposals/:id/review
+// @route   PUT /api/proposals/admin/:id/review
 // @access  Private (admin only)
 const reviewProposal = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -180,7 +196,7 @@ const reviewProposal = asyncHandler(async (req, res) => {
 });
 
 // @desc    Get all proposals (admin only)
-// @route   GET /api/admin/proposals
+// @route   GET /api/proposals/admin
 // @access  Private (admin only)
 const getAllProposals = asyncHandler(async (req, res) => {
   const { status } = req.query;

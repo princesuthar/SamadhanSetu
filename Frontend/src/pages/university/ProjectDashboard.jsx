@@ -1,25 +1,30 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2, Save, TrendingUp, Flag, CheckCircle2, Clock, Plus, Edit, Trash2, FileText, ExternalLink } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
 
-const statusColors = {
-  in_progress: 'bg-blue-100 text-blue-800',
-  completed: 'bg-emerald-100 text-emerald-800',
-  pending: 'bg-amber-100 text-amber-800'
+const projectChip = {
+  in_progress: 'ds-chip--warning',
+  completed: 'ds-chip--success',
 };
 
-const milestoneStatusColors = {
-  pending: 'bg-gray-100 text-gray-800',
-  in_progress: 'bg-blue-100 text-blue-800',
-  completed: 'bg-emerald-100 text-emerald-800'
+const milestoneChip = {
+  pending: '',
+  in_progress: 'ds-chip--warning',
+  completed: 'ds-chip--success',
 };
+
+const label = (status) => String(status || '').replace(/_/g, ' ');
+
+// Evidence may be stored as plain links or as { url, name } objects
+const evidenceUrl = (ev) => (typeof ev === 'string' ? ev : ev?.url || '');
+const evidenceName = (ev, index) =>
+  typeof ev === 'string' ? `File ${index + 1}` : ev?.name || `File ${index + 1}`;
+
+const emptyMilestone = { title: '', description: '', dueDate: '', status: 'pending' };
 
 const ProjectDashboard = () => {
   const { challengeId } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
 
   const [project, setProject] = useState(null);
   const [milestones, setMilestones] = useState([]);
@@ -29,412 +34,390 @@ const ProjectDashboard = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const [showProgressModal, setShowProgressModal] = useState(false);
+  const [showProgress, setShowProgress] = useState(false);
   const [progressData, setProgressData] = useState({ progress: 0, status: 'in_progress' });
 
-  const [showMilestoneModal, setShowMilestoneModal] = useState(false);
-  const [editingMilestone, setEditingMilestone] = useState(null);
-  const [milestoneForm, setMilestoneForm] = useState({
-    title: '',
-    description: '',
-    dueDate: '',
-    status: 'pending'
-  });
+  const [showMilestone, setShowMilestone] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyMilestone);
+
+  // Milestones belong to the PROJECT id, not the challenge id
+  const loadMilestones = useCallback(async (projectId) => {
+    const res = await api.get(`/projects/${projectId}/milestones`);
+    setMilestones(res.data.data || []);
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, [challengeId]);
+    let cancelled = false;
 
-  const loadData = async () => {
-    try {
+    const load = async () => {
       setLoading(true);
-      const [projectRes, milestonesRes, challengeRes] = await Promise.allSettled([
-        api.get(`/projects/challenge/${challengeId}`),
-        api.get(`/projects/${challengeId}/milestones`),
-        api.get(`/universities/challenges/${challengeId}`)
-      ]);
+      setError('');
 
-      if (projectRes.status === 'fulfilled' && projectRes.value.data.success) {
-        setProject(projectRes.value.data.data);
-        setProgressData({
-          progress: projectRes.value.data.data.progress || 0,
-          status: projectRes.value.data.data.status || 'in_progress'
-        });
-      }
-      if (milestonesRes.status === 'fulfilled' && milestonesRes.value.data.success) {
-        setMilestones(milestonesRes.value.data.data || []);
-      }
-      if (challengeRes.status === 'fulfilled' && challengeRes.value.data.success) {
-        setChallenge(challengeRes.value.data.data);
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load project data');
-    } finally {
-      setLoading(false);
-    }
-  };
+      // The challenge title is only used for the heading, so a failure here is ignored
+      api
+        .get(`/universities/challenges/${challengeId}`)
+        .then((res) => {
+          if (!cancelled) setChallenge(res.data.data);
+        })
+        .catch(() => {});
 
-  const handleProgressChange = (field, value) => {
-    setProgressData(prev => ({ ...prev, [field]: value }));
-  };
+      try {
+        const projectRes = await api.get(`/projects/challenge/${challengeId}`);
+        if (cancelled) return;
 
-  const handleProgressSubmit = async (e) => {
+        const p = projectRes.data.data;
+        setProject(p);
+        setProgressData({ progress: p.progress || 0, status: p.status || 'in_progress' });
+
+        try {
+          await loadMilestones(p._id);
+        } catch (err) {
+          if (!cancelled) setError('Could not load milestones');
+        }
+      } catch (err) {
+        // 404 just means no project exists yet (the proposal is not approved)
+        if (!cancelled && err.response?.status !== 404) {
+          setError(err.response?.data?.message || 'Could not load the project');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [challengeId, loadMilestones]);
+
+  // ---------- Progress ----------
+  const submitProgress = async (e) => {
     e.preventDefault();
-    if (!project) return;
-
     setError('');
     setSuccess('');
     setSaving(true);
-
     try {
-      const res = await api.put(`/projects/${project._id}/progress`, progressData);
-      if (res.data.success) {
-        setProject(res.data.data);
-        setProgressData({ progress: res.data.data.progress, status: res.data.data.status });
-        setSuccess('Progress updated successfully');
-        setShowProgressModal(false);
-      }
+      const res = await api.put(`/projects/${project._id}/progress`, {
+        progress: Number(progressData.progress),
+        status: progressData.status,
+      });
+      const updated = res.data.data;
+      setProject((prev) => ({ ...prev, progress: updated.progress, status: updated.status }));
+      setProgressData({ progress: updated.progress, status: updated.status });
+      setSuccess('Progress updated.');
+      setShowProgress(false);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update progress');
+      setError(err.response?.data?.message || 'Could not update progress');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleMilestoneChange = (field, value) => {
-    setMilestoneForm(prev => ({ ...prev, [field]: value }));
-  };
-
-  const openMilestoneModal = (milestone = null) => {
+  // ---------- Milestones ----------
+  const openMilestone = (milestone = null) => {
     if (milestone) {
-      setEditingMilestone(milestone);
-      setMilestoneForm({
-        title: milestone.title,
+      setEditing(milestone);
+      setForm({
+        title: milestone.title || '',
         description: milestone.description || '',
-        dueDate: milestone.dueDate ? milestone.dueDate.split('T')[0] : '',
-        status: milestone.status
+        dueDate: milestone.dueDate ? String(milestone.dueDate).split('T')[0] : '',
+        status: milestone.status || 'pending',
       });
     } else {
-      setEditingMilestone(null);
-      setMilestoneForm({ title: '', description: '', dueDate: '', status: 'pending' });
+      setEditing(null);
+      setForm(emptyMilestone);
     }
-    setShowMilestoneModal(true);
+    setShowMilestone(true);
   };
 
-  const handleMilestoneSubmit = async (e) => {
+  const submitMilestone = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
     setSaving(true);
-
     try {
-      let res;
-      if (editingMilestone) {
-        res = await api.put(`/projects/milestones/${editingMilestone._id}`, milestoneForm);
+      if (editing) {
+        await api.put(`/projects/milestones/${editing._id}`, form);
       } else {
-        res = await api.post(`/projects/${project._id}/milestones`, milestoneForm);
+        await api.post(`/projects/${project._id}/milestones`, form);
       }
-
-      if (res.data.success) {
-        setSuccess(editingMilestone ? 'Milestone updated' : 'Milestone created');
-        setShowMilestoneModal(false);
-        loadData();
-      }
+      setSuccess(editing ? 'Milestone updated.' : 'Milestone added.');
+      setShowMilestone(false);
+      await loadMilestones(project._id);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save milestone');
+      setError(err.response?.data?.message || 'Could not save the milestone');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeleteMilestone = async (milestoneId) => {
+  const deleteMilestone = async (milestoneId) => {
     if (!window.confirm('Delete this milestone?')) return;
-
+    setError('');
+    setSuccess('');
     try {
-      setError('');
-      setSuccess('');
-      const res = await api.delete(`/projects/milestones/${milestoneId}`);
-      if (res.data.success) {
-        setSuccess('Milestone deleted');
-        loadData();
-      }
+      await api.delete(`/projects/milestones/${milestoneId}`);
+      setSuccess('Milestone deleted.');
+      await loadMilestones(project._id);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to delete milestone');
+      setError(err.response?.data?.message || 'Could not delete the milestone');
     }
   };
 
-  const handleFinalReport = () => {
-    navigate(`/university/final-report/${challengeId}`);
-  };
-
-  const handleBack = () => {
-    navigate(`/dashboard/university`);
-  };
-
+  // ---------- Render ----------
   if (loading) {
-    return (
-      <div className="ds-container ds-muted">
-        <Loader2 className="w-8 h-8 animate-spin mx-auto" />
-        <p className="text-center mt-4">Loading project...</p>
-      </div>
-    );
+    return <div className="ds-container ds-muted">Loading project...</div>;
   }
 
   if (!project) {
     return (
-      <div className="ds-container">
+      <div className="ds-container ds-container--narrow">
+        <h1 className="ds-title ds-mb-16">Project Dashboard</h1>
+        {error && (
+          <div className="ds-alert ds-alert--error ds-mb-16" role="alert">
+            {error}
+          </div>
+        )}
         <div className="ds-card ds-card__body">
-          <h1 className="ds-title ds-mb-8">Project Dashboard</h1>
-          <div className="ds-alert ds-alert--warning">
-            <p className="ds-mb-4">No project found for this challenge.</p>
-            <p className="ds-mb-4">A project is created when your proposal is approved by admin.</p>
-            {challenge && challenge.status === 'accepted' && (
-              <p className="ds-mb-4">Your challenge is accepted. Submit a proposal to continue.</p>
-            )}
-            <button onClick={handleBack} className="ds-btn ds-btn--primary">
-              <ArrowLeft className="w-4 h-4" />
-              Back to Dashboard
-            </button>
+          <p className="ds-mb-8">There is no project for this challenge yet.</p>
+          <p className="ds-small ds-muted ds-mb-16">
+            A project is created automatically when the admin approves your proposal.
+          </p>
+          <div className="ds-chips">
+            <Link to={`/university/proposal/${challengeId}`} className="ds-btn ds-btn--primary">
+              Go to proposal
+            </Link>
+            <Link to="/university/challenges" className="ds-btn ds-btn--secondary">
+              Back to challenges
+            </Link>
           </div>
         </div>
       </div>
     );
   }
 
-  const completedMilestones = milestones.filter(m => m.status === 'completed').length;
-  const totalMilestones = milestones.length;
+  const completedCount = milestones.filter((m) => m.status === 'completed').length;
+  const canSubmitReport = project.progress === 100 || project.status === 'completed';
 
   return (
     <div className="ds-container">
       <div className="ds-row ds-mb-24">
-        <button onClick={handleBack} className="ds-btn ds-btn--ghost ds-btn--sm ds-mr-4">
-          <ArrowLeft className="w-4 h-4" />
-          Back
-        </button>
         <div>
           <h1 className="ds-title">{project.title}</h1>
-          <p className="ds-muted">{challenge?.title}</p>
+          {challenge?.title && <p className="ds-muted" style={{ margin: '4px 0 0' }}>{challenge.title}</p>}
         </div>
+        <Link to="/university/challenges" className="ds-link">
+          Back to challenges
+        </Link>
       </div>
 
-      {error && <div className="ds-alert ds-alert--error ds-mb-16">{error}</div>}
+      {error && (
+        <div className="ds-alert ds-alert--error ds-mb-16" role="alert">
+          {error}
+        </div>
+      )}
       {success && <div className="ds-alert ds-alert--success ds-mb-16">{success}</div>}
 
-      {/* Progress Card */}
+      {/* Progress */}
       <div className="ds-card ds-card__body ds-mb-24">
         <div className="ds-row ds-mb-16">
           <h2 className="ds-subtitle">Project Progress</h2>
           <button
-            onClick={() => setShowProgressModal(true)}
+            type="button"
+            onClick={() => setShowProgress(true)}
             className="ds-btn ds-btn--secondary ds-btn--sm"
           >
-            <TrendingUp className="w-4 h-4" />
-            Update Progress
+            Update progress
           </button>
         </div>
 
-        <div className="ds-mb-8">
-          <div className="flex justify-between ds-mb-4">
-            <span className="ds-small font-medium">Overall Progress</span>
-            <span className="ds-small font-bold text-indigo-600">{project.progress}%</span>
+        <div className="ds-row ds-mb-8">
+          <span className="ds-small">Overall progress</span>
+          <span className="ds-small">{project.progress}%</span>
+        </div>
+        <div className="ds-progress ds-mb-24">
+          <div className="ds-progress__bar" style={{ width: `${project.progress}%` }} />
+        </div>
+
+        <div className="ds-grid ds-grid--3">
+          <div>
+            <p className="ds-overline ds-mb-8">Milestones</p>
+            <p className="ds-subtitle">
+              {completedCount} / {milestones.length}
+            </p>
           </div>
-          <div className="h-3 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-indigo-600 transition-all duration-300"
-              style={{ width: `${project.progress}%` }}
-            />
+          <div>
+            <p className="ds-overline ds-mb-8">Status</p>
+            <span className={`ds-chip ds-capitalize ${projectChip[project.status] || ''}`}>
+              {label(project.status)}
+            </span>
+          </div>
+          <div>
+            <p className="ds-overline ds-mb-8">Final report</p>
+            <span
+              className={`ds-chip ${project.finalReport?.submittedAt ? 'ds-chip--success' : ''}`}
+            >
+              {project.finalReport?.submittedAt ? 'Submitted' : 'Not submitted'}
+            </span>
           </div>
         </div>
 
-        <div className="ds-grid ds-grid--3 ds-gap-4">
-          <div className="ds-card ds-card__body text-center">
-            <Flag className="w-8 h-8 mx-auto text-indigo-600 ds-mb-4" />
-            <p className="ds-small ds-muted ds-mb-2">Milestones</p>
-            <p className="ds-title">{completedMilestones} / {totalMilestones}</p>
-          </div>
-          <div className="ds-card ds-card__body text-center">
-            <div className={`w-8 h-8 mx-auto rounded-full flex items-center justify-center ds-mb-4 ${statusColors[project.status] || 'bg-gray-100 text-gray-800'}`}>
-              {project.status === 'completed' ? (
-                <CheckCircle2 className="w-5 h-5" />
-              ) : (
-                <TrendingUp className="w-5 h-5" />
-              )}
-            </div>
-            <p className="ds-small ds-muted ds-mb-2">Status</p>
-            <p className="ds-capitalize ds-title ds-text-small">{project.status.replace('_', ' ')}</p>
-          </div>
-          <div className="ds-card ds-card__body text-center">
-            <FileText className="w-8 h-8 mx-auto text-indigo-600 ds-mb-4" />
-            <p className="ds-small ds-muted ds-mb-2">Final Report</p>
-            <p className="ds-title">
-              {project.finalReport?.submittedAt ? 'Submitted' : 'Pending'}
-            </p>
-          </div>
-        </div>
-
-        {project.finalReport?.submittedAt && (
-          <div className="ds-mt-16 p-4 bg-emerald-50 rounded-lg border border-emerald-200">
-            <h3 className="ds-small font-semibold text-emerald-900 ds-mb-2">Final Report Submitted</h3>
-            <p className="ds-small text-emerald-800">
-              Submitted on {new Date(project.finalReport.submittedAt).toLocaleDateString()}
-            </p>
+        {project.finalReport?.submittedAt ? (
+          <div className="ds-alert ds-alert--success ds-mt-16">
+            Final report submitted on{' '}
+            {new Date(project.finalReport.submittedAt).toLocaleDateString()}.{' '}
             {project.finalReport.fileUrl && (
               <a
                 href={project.finalReport.fileUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="ds-btn ds-btn--secondary ds-btn--sm ds-mt-4"
+                className="ds-link"
               >
-                <ExternalLink className="w-4 h-4" />
-                View Report
+                View report
               </a>
             )}
           </div>
-        )}
-
-        {!project.finalReport?.submittedAt && project.progress === 100 && (
-          <div className="ds-mt-16">
-            <button
-              onClick={handleFinalReport}
-              className="ds-btn ds-btn--primary w-full"
-            >
-              <FileText className="w-4 h-4" />
-              Submit Final Report
-            </button>
-          </div>
+        ) : (
+          canSubmitReport && (
+            <div className="ds-mt-16">
+              <button
+                type="button"
+                onClick={() => navigate(`/university/final-report/${challengeId}`)}
+                className="ds-btn ds-btn--primary"
+              >
+                Submit final report
+              </button>
+            </div>
+          )
         )}
       </div>
 
       {/* Milestones */}
-      <div className="ds-card ds-card__body">
-        <div className="ds-row ds-mb-16">
-          <h2 className="ds-subtitle">Milestones</h2>
-          <button onClick={() => openMilestoneModal()} className="ds-btn ds-btn--primary ds-btn--sm">
-            <Plus className="w-4 h-4" />
-            Add Milestone
-          </button>
+      <div className="ds-card">
+        <div className="ds-card__body">
+          <div className="ds-row">
+            <h2 className="ds-subtitle">Milestones</h2>
+            <button type="button" onClick={() => openMilestone()} className="ds-btn ds-btn--primary ds-btn--sm">
+              Add milestone
+            </button>
+          </div>
         </div>
 
         {milestones.length === 0 ? (
-          <div className="text-center py-12 bg-gray-50 rounded-lg border border-dashed border-gray-200">
-            <Flag className="w-12 h-12 mx-auto text-gray-300 ds-mb-4" />
-            <p className="ds-muted ds-mb-4">No milestones yet. Add your first milestone to track progress.</p>
-            <button onClick={() => openMilestoneModal()} className="ds-btn ds-btn--primary">
-              <Plus className="w-4 h-4" />
-              Add Milestone
-            </button>
+          <div className="ds-card__footer">
+            <p className="ds-small ds-muted" style={{ margin: 0 }}>
+              No milestones yet. Add your first milestone to track the work.
+            </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {milestones.map((milestone) => (
-              <div key={milestone._id} className="ds-card ds-card__body">
-                <div className="ds-row ds-mb-4">
-                  <div className="flex-1">
-                    <h3 className="ds-small font-semibold">{milestone.title}</h3>
-                    {milestone.description && (
-                      <p className="ds-caption ds-muted ds-mt-1">{milestone.description}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span
-                      className={`px-3 py-1 rounded-full text-xs font-medium ${milestoneStatusColors[milestone.status]}`}
-                    >
-                      {milestone.status.replace('_', ' ')}
-                    </span>
-                    {milestone.dueDate && (
-                      <span className="ds-caption ds-muted">
-                        <Clock className="w-3 h-3 inline" />
-                        {new Date(milestone.dueDate).toLocaleDateString()}
-                      </span>
-                    )}
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => openMilestoneModal(milestone)}
-                        className="ds-btn ds-btn--ghost ds-btn--sm"
-                        title="Edit"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteMilestone(milestone._id)}
-                        className="ds-btn ds-btn--ghost ds-btn--sm text-red-600 hover:bg-red-50"
-                        title="Delete"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+          <div className="ds-list" style={{ borderTop: '1px solid var(--ds-border)' }}>
+            {milestones.map((m) => (
+              <div key={m._id} className="ds-list__row" style={{ alignItems: 'flex-start' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div>{m.title}</div>
+                  {m.description && (
+                    <div className="ds-caption ds-muted" style={{ marginTop: 2 }}>
+                      {m.description}
                     </div>
-                  </div>
+                  )}
+                  {m.dueDate && (
+                    <div className="ds-caption ds-muted" style={{ marginTop: 2 }}>
+                      Due {new Date(m.dueDate).toLocaleDateString()}
+                    </div>
+                  )}
+                  {m.evidence?.length > 0 && (
+                    <div className="ds-chips ds-mt-2">
+                      {m.evidence.map((ev, index) => {
+                        const url = evidenceUrl(ev);
+                        return url ? (
+                          <a
+                            key={index}
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ds-chip"
+                            style={{ textDecoration: 'none' }}
+                          >
+                            {evidenceName(ev, index)}
+                          </a>
+                        ) : null;
+                      })}
+                    </div>
+                  )}
                 </div>
 
-                {milestone.evidence && milestone.evidence.length > 0 && (
-                  <div className="ds-mt-4 pt-4 border-t border-gray-100">
-                    <p className="ds-caption ds-muted ds-mb-2">Evidence ({milestone.evidence.length})</p>
-                    <div className="flex flex-wrap gap-2">
-                      {milestone.evidence.map((ev, idx) => (
-                        <a
-                          key={idx}
-                          href={ev.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="ds-btn ds-btn--ghost ds-btn--sm"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          {ev.name || `File ${idx + 1}`}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <div className="ds-chips" style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
+                  <span className={`ds-chip ds-capitalize ${milestoneChip[m.status] || ''}`}>
+                    {label(m.status)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openMilestone(m)}
+                    className="ds-btn ds-btn--ghost ds-btn--sm"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteMilestone(m._id)}
+                    className="ds-btn ds-btn--destructive ds-btn--sm"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {/* Progress Modal */}
-      {showProgressModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-xl p-6 w-full max-w-md mx-4">
-            <h2 className="ds-subtitle ds-mb-6">Update Progress</h2>
-            <form onSubmit={handleProgressSubmit} className="ds-form">
+      {/* Progress dialog */}
+      {showProgress && (
+        <div className="ds-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="ds-modal">
+            <h2 className="ds-subtitle ds-mb-16">Update progress</h2>
+            <form onSubmit={submitProgress} className="ds-form">
               <div>
-                <label className="ds-label">Progress (%)</label>
+                <label htmlFor="progress" className="ds-label">
+                  Progress: {progressData.progress}%
+                </label>
                 <input
+                  id="progress"
                   type="range"
                   min="0"
                   max="100"
                   value={progressData.progress}
-                  onChange={(e) => handleProgressChange('progress', Number(e.target.value))}
-                  className="w-full"
+                  onChange={(e) =>
+                    setProgressData({ ...progressData, progress: Number(e.target.value) })
+                  }
+                  style={{ width: '100%' }}
                 />
-                <p className="ds-small font-semibold text-center ds-mt-2">{progressData.progress}%</p>
               </div>
               <div>
-                <label className="ds-label">Status</label>
+                <label htmlFor="project-status" className="ds-label">
+                  Status
+                </label>
                 <select
+                  id="project-status"
                   value={progressData.status}
-                  onChange={(e) => handleProgressChange('status', e.target.value)}
+                  onChange={(e) => setProgressData({ ...progressData, status: e.target.value })}
                   className="ds-input"
                 >
-                  <option value="in_progress">In Progress</option>
+                  <option value="in_progress">In progress</option>
                   <option value="completed">Completed</option>
                 </select>
               </div>
-              <div className="flex gap-4 ds-mt-8">
+              <div className="ds-modal__actions">
                 <button
                   type="button"
-                  onClick={() => setShowProgressModal(false)}
-                  className="ds-btn ds-btn--secondary flex-1"
+                  onClick={() => setShowProgress(false)}
+                  className="ds-btn ds-btn--secondary"
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="ds-btn ds-btn--primary flex-1"
-                >
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  Save
+                <button type="submit" disabled={saving} className="ds-btn ds-btn--primary">
+                  {saving ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </form>
@@ -442,71 +425,76 @@ const ProjectDashboard = () => {
         </div>
       )}
 
-      {/* Milestone Modal */}
-      {showMilestoneModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-xl p-6 w-full max-w-md mx-4 max-h-[80vh] overflow-y-auto">
-            <h2 className="ds-subtitle ds-mb-6">{editingMilestone ? 'Edit Milestone' : 'Add Milestone'}</h2>
-            <form onSubmit={handleMilestoneSubmit} className="ds-form">
+      {/* Milestone dialog */}
+      {showMilestone && (
+        <div className="ds-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="ds-modal">
+            <h2 className="ds-subtitle ds-mb-16">
+              {editing ? 'Edit milestone' : 'Add milestone'}
+            </h2>
+            <form onSubmit={submitMilestone} className="ds-form">
               <div>
-                <label htmlFor="title" className="ds-label">Title *</label>
+                <label htmlFor="milestone-title" className="ds-label">
+                  Title *
+                </label>
                 <input
-                  id="title"
+                  id="milestone-title"
                   type="text"
-                  className="ds-input"
-                  value={milestoneForm.title}
-                  onChange={(e) => handleMilestoneChange('title', e.target.value)}
                   required
+                  className="ds-input"
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
                 />
               </div>
               <div>
-                <label htmlFor="description" className="ds-label">Description</label>
+                <label htmlFor="milestone-description" className="ds-label">
+                  Description
+                </label>
                 <textarea
-                  id="description"
-                  className="ds-textarea"
+                  id="milestone-description"
                   rows={3}
-                  value={milestoneForm.description}
-                  onChange={(e) => handleMilestoneChange('description', e.target.value)}
+                  className="ds-textarea"
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
               </div>
               <div>
-                <label htmlFor="dueDate" className="ds-label">Due Date</label>
+                <label htmlFor="milestone-due" className="ds-label">
+                  Due date
+                </label>
                 <input
-                  id="dueDate"
+                  id="milestone-due"
                   type="date"
                   className="ds-input"
-                  value={milestoneForm.dueDate}
-                  onChange={(e) => handleMilestoneChange('dueDate', e.target.value)}
+                  value={form.dueDate}
+                  onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
                 />
               </div>
               <div>
-                <label htmlFor="status" className="ds-label">Status</label>
+                <label htmlFor="milestone-status" className="ds-label">
+                  Status
+                </label>
                 <select
-                  id="status"
-                  value={milestoneForm.status}
-                  onChange={(e) => handleMilestoneChange('status', e.target.value)}
+                  id="milestone-status"
                   className="ds-input"
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value })}
                 >
                   <option value="pending">Pending</option>
-                  <option value="in_progress">In Progress</option>
+                  <option value="in_progress">In progress</option>
                   <option value="completed">Completed</option>
                 </select>
               </div>
-              <div className="flex gap-4 ds-mt-8">
+              <div className="ds-modal__actions">
                 <button
                   type="button"
-                  onClick={() => setShowMilestoneModal(false)}
-                  className="ds-btn ds-btn--secondary flex-1"
+                  onClick={() => setShowMilestone(false)}
+                  className="ds-btn ds-btn--secondary"
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="ds-btn ds-btn--primary flex-1"
-                >
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  {editingMilestone ? 'Update' : 'Create'}
+                <button type="submit" disabled={saving} className="ds-btn ds-btn--primary">
+                  {saving ? 'Saving...' : editing ? 'Update' : 'Add'}
                 </button>
               </div>
             </form>

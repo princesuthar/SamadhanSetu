@@ -25,7 +25,7 @@ import MyChallenges from './pages/citizen/MyChallenges';
 import ChallengeDetails from './pages/citizen/ChallengeDetails';
 import AdminChallengeReview from './pages/admin/AdminChallengeReview';
 
-// Member 2 Pages (University)
+// Member 2 Pages (University and Proposal Review)
 import UniversityProfile from './pages/university/UniversityProfile';
 import ExpertiseManagement from './pages/university/ExpertiseManagement';
 import AssignedChallenges from './pages/university/AssignedChallenges';
@@ -33,6 +33,7 @@ import TeamManagement from './pages/university/TeamManagement';
 import ProposalSubmission from './pages/university/ProposalSubmission';
 import ProjectDashboard from './pages/university/ProjectDashboard';
 import FinalReport from './pages/university/FinalReport';
+import AdminProposalReview from './pages/admin/AdminProposalReview';
 
 // Member 3 Pages (Industry, Admin, Shared Collaborations)
 import IndustryProfile from './pages/industry/IndustryProfile';
@@ -99,6 +100,7 @@ function App() {
               <Route path="/admin/users" element={<ManageUsers />} />
               <Route path="/admin/collaborations" element={<ManageCollaborations />} />
               <Route path="/admin/challenges" element={<AdminChallengeReview />} />
+              <Route path="/admin/proposals" element={<AdminProposalReview />} />
               <Route path="/admin/impact" element={<SocialImpact />} />
             </Route>
           </Route>
