@@ -8,9 +8,6 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 // Load env variables
 dotenv.config({ path: path.join(__dirname, 'config/.env') });
 
-// Connect to database
-connectDB();
-
 // Initialize Express app
 const app = express();
 
@@ -46,15 +43,27 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
-const server = app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+  try {
+    await connectDB();
+  } catch (error) {
+    console.error('Database connection error:', error.message);
+    process.exitCode = 1;
+    return;
+  }
 
-// Handle unhandled promise rejections
-server.on('unhandledRejection', (err, promise) => {
-  console.log(`Error: ${err.message}`);
-  // Close server & exit process
-  server.close(() => process.exit(1));
-});
+  const server = app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+
+  process.on('unhandledRejection', (error) => {
+    console.error(`Error: ${error.message}`);
+    server.close(() => {
+      process.exitCode = 1;
+    });
+  });
+};
+
+startServer();
 
 module.exports = app;
