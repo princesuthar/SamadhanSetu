@@ -18,7 +18,8 @@ const PublicRoute = ({ children }) => {
     return <Navigate to={`/dashboard/${user.role}`} replace />;
   }
 
-  return children ? children : <Outlet />;
+  // Show the wrapped page (e.g. <PublicRoute><Login /></PublicRoute>), or a nested route
+  return children || <Outlet />;
 };
 
 export default PublicRoute;

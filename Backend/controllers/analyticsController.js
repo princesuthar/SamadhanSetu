@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Industry = require('../models/Industry');
 const Collaboration = require('../models/Collaboration');
 const Notification = require('../models/Notification');
+const SocialImpact = require('../models/SocialImpact');
 const { getOptionalModel } = require('../utils/optionalModel');
 
 // Helper to convert aggregation [{ _id, count }] into { [key]: count }
@@ -26,7 +27,8 @@ const getAnalytics = asyncHandler(async (req, res) => {
     totalCollaborations,
     collabByStatusRows,
     collabByTypeRows,
-    totalNotifications
+    totalNotifications,
+    impactAgg
   ] = await Promise.all([
     User.countDocuments(),
     User.aggregate([{ $group: { _id: '$role', count: { $sum: 1 } } }]),
@@ -35,7 +37,16 @@ const getAnalytics = asyncHandler(async (req, res) => {
     Collaboration.countDocuments(),
     Collaboration.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Collaboration.aggregate([{ $group: { _id: '$supportType', count: { $sum: 1 } } }]),
-    Notification.countDocuments()
+    Notification.countDocuments(),
+    SocialImpact.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalRecorded: { $sum: 1 },
+          totalBeneficiaries: { $sum: '$beneficiariesCount' }
+        }
+      }
+    ])
   ]);
 
   const Challenge = getOptionalModel('Challenge', '../models/Challenge');
@@ -64,7 +75,9 @@ const getAnalytics = asyncHandler(async (req, res) => {
   if (Project) {
     const [total, byStatusRows] = await Promise.all([
       Project.countDocuments(),
-      Project.aggregate([{ $group: { _id: '$projectStatus', count: { $sum: 1 } } }])
+      Project.aggregate([
+        { $group: { _id: { $ifNull: ['$status', '$projectStatus'] }, count: { $sum: 1 } } }
+      ])
     ]);
     const byStatus = aggToMap(byStatusRows);
     projects = {
@@ -111,6 +124,10 @@ const getAnalytics = asyncHandler(async (req, res) => {
       },
       notifications: {
         total: totalNotifications
+      },
+      impacts: {
+        totalRecorded: impactAgg[0]?.totalRecorded || 0,
+        totalBeneficiaries: impactAgg[0]?.totalBeneficiaries || 0
       },
       modulesIntegrated: {
         users: true,
