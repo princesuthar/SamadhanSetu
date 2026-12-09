@@ -19,19 +19,24 @@ import UniversityDashboard from './pages/dashboard/UniversityDashboard';
 import IndustryDashboard from './pages/dashboard/IndustryDashboard';
 import AdminDashboard from './pages/dashboard/AdminDashboard';
 
-// University pages
+// Member 1 Pages (Citizen & Admin Challenge Review)
+import SubmitChallenge from './pages/citizen/SubmitChallenge';
+import MyChallenges from './pages/citizen/MyChallenges';
+import ChallengeDetails from './pages/citizen/ChallengeDetails';
+import AdminChallengeReview from './pages/admin/AdminChallengeReview';
+
+// Member 2 Pages (University Profile & Expertise)
 import UniversityProfile from './pages/university/UniversityProfile';
 import ExpertiseManagement from './pages/university/ExpertiseManagement';
 
-// Industry pages
+// Member 3 Pages (Industry, Admin, Shared Collaborations)
 import IndustryProfile from './pages/industry/IndustryProfile';
 import BrowseProjects from './pages/industry/BrowseProjects';
 import MyCollaborations from './pages/industry/MyCollaborations';
 
 // Admin pages
 import ManageUsers from './pages/admin/ManageUsers';
-
-// Shared pages
+import SocialImpact from './pages/admin/SocialImpact';
 import ManageCollaborations from './pages/shared/ManageCollaborations';
 
 function App() {
@@ -50,6 +55,9 @@ function App() {
           <Route element={<ProtectedRoute allowedRoles={['citizen']} />}>
             <Route element={<DashboardLayout role="citizen" />}>
               <Route path="/dashboard/citizen" element={<CitizenDashboard />} />
+              <Route path="/citizen/submit-challenge" element={<SubmitChallenge />} />
+              <Route path="/citizen/challenges" element={<MyChallenges />} />
+              <Route path="/citizen/challenges/:id" element={<ChallengeDetails />} />
             </Route>
           </Route>
 
@@ -79,6 +87,8 @@ function App() {
               <Route path="/dashboard/admin" element={<AdminDashboard />} />
               <Route path="/admin/users" element={<ManageUsers />} />
               <Route path="/admin/collaborations" element={<ManageCollaborations />} />
+              <Route path="/admin/challenges" element={<AdminChallengeReview />} />
+              <Route path="/admin/impact" element={<SocialImpact />} />
             </Route>
           </Route>
 

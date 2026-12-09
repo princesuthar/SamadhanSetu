@@ -7,7 +7,10 @@ import {
   Handshake,
   Users,
   BarChart3,
+  Award,
   AlertTriangle,
+  GraduationCap,
+  Sparkles,
   X
 } from 'lucide-react';
 import Navbar from '../components/navbar/Navbar';
@@ -15,10 +18,14 @@ import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = {
   citizen: [
-    { to: '/dashboard/citizen', label: 'Dashboard', icon: LayoutDashboard }
+    { to: '/dashboard/citizen', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/citizen/submit-challenge', label: 'Submit Challenge', icon: FolderKanban },
+    { to: '/citizen/challenges', label: 'My Challenges', icon: FolderKanban }
   ],
   university: [
     { to: '/dashboard/university', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/university/profile', label: 'University Profile', icon: GraduationCap },
+    { to: '/university/expertise', label: 'Expertise', icon: Sparkles },
     { to: '/university/collaborations', label: 'Collaborations', icon: Handshake }
   ],
   industry: [
@@ -30,7 +37,9 @@ const NAV_ITEMS = {
   admin: [
     { to: '/dashboard/admin', label: 'Overview & Analytics', icon: BarChart3 },
     { to: '/admin/users', label: 'Manage Users', icon: Users },
-    { to: '/admin/collaborations', label: 'Collaborations', icon: Handshake }
+    { to: '/admin/challenges', label: 'Review Challenges', icon: AlertTriangle },
+    { to: '/admin/collaborations', label: 'Collaborations', icon: Handshake },
+    { to: '/admin/impact', label: 'Social Impact', icon: Award }
   ]
 };
 
