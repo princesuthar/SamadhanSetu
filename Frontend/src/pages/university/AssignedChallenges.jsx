@@ -1,245 +1,205 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ClipboardList, MapPin, XCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import TeamManagement from './TeamManagement';
 
-const statusStyles = {
-  assigned: 'bg-amber-50 text-amber-800',
-  accepted: 'bg-emerald-50 text-emerald-800',
-  rejected: 'bg-rose-50 text-rose-800'
+const statusChip = {
+  assigned: 'ds-chip--warning',
+  accepted: 'ds-chip--success',
+  in_progress: 'ds-chip--success',
+  completed: 'ds-chip--success',
 };
 
-const formatStatus = (status = 'unknown') =>
-  status.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+const label = (status) => String(status || '').replace(/_/g, ' ');
 
-const challengeLocation = (challenge) =>
-  [
-    challenge.location,
-    challenge.villageOrCity,
-    challenge.district,
-    challenge.state
-  ]
-    .filter(Boolean)
-    .join(', ');
+// Some fields (like location) may be objects, so turn anything into readable text
+const toText = (value) => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') return Object.values(value).filter(Boolean).join(', ');
+  return String(value);
+};
 
 const AssignedChallenges = () => {
   const [challenges, setChallenges] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [processingId, setProcessingId] = useState('');
-  const [expandedId, setExpandedId] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
-  const fetchChallenges = useCallback(async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    setError('');
-
-    try {
-      const response = await api.get('/universities/assigned');
-      setChallenges(response.data.data || []);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load assigned challenges.');
-    } finally {
-      if (showLoading) setLoading(false);
-    }
-  }, []);
+  const [message, setMessage] = useState('');
+  const [openId, setOpenId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
 
   useEffect(() => {
-    fetchChallenges();
-  }, [fetchChallenges]);
+    const load = async () => {
+      try {
+        const res = await api.get('/universities/challenges');
+        setChallenges(res.data.data);
+      } catch (err) {
+        setError(err.response?.data?.message || 'Could not load assigned challenges');
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, []);
 
-  const respondToChallenge = async (challenge, action) => {
-    if (action === 'reject') {
-      const confirmed = window.confirm(
-        `Reject "${challenge.title}"? The challenge will be returned to the admin for reassignment.`
-      );
-      if (!confirmed) return;
+  const respond = async (challenge, action) => {
+    if (
+      action === 'reject' &&
+      !window.confirm('Reject this challenge? It will go back to the admin for reassignment.')
+    ) {
+      return;
     }
 
-    setProcessingId(challenge._id);
     setError('');
-    setSuccess('');
-
+    setMessage('');
+    setBusyId(challenge._id);
     try {
-      const response = await api.put(`/universities/accept/${challenge._id}`, { action });
-      const updatedChallenge = response.data.data;
-
-      setChallenges((current) =>
-        current.map((item) =>
-          item._id === challenge._id
-            ? { ...item, status: updatedChallenge.status }
-            : item
-        )
-      );
-      setSuccess(`Challenge ${action === 'accept' ? 'accepted' : 'rejected'} successfully.`);
-      await fetchChallenges(false);
+      await api.put(`/universities/accept/${challenge._id}`, { action });
+      if (action === 'reject') {
+        // A rejected challenge is no longer assigned to this university
+        setChallenges((prev) => prev.filter((c) => c._id !== challenge._id));
+        setMessage('Challenge rejected and returned to the admin.');
+      } else {
+        setChallenges((prev) =>
+          prev.map((c) => (c._id === challenge._id ? { ...c, status: 'accepted' } : c))
+        );
+        setMessage('Challenge accepted. Next, form your team and submit a proposal.');
+      }
     } catch (err) {
-      setError(err.response?.data?.message || `Unable to ${action} this challenge.`);
+      setError(err.response?.data?.message || 'Could not send your response');
     } finally {
-      setProcessingId('');
+      setBusyId(null);
     }
   };
 
   if (loading) {
-    return <div className="p-6 text-gray-600">Loading assigned challenges...</div>;
+    return <div className="ds-container ds-muted">Loading assigned challenges...</div>;
   }
 
   return (
-    <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Assigned Challenges</h1>
-        <p className="mt-1 text-gray-600">
-          Review challenges assigned to your university and respond to them.
-        </p>
+    <div className="ds-container ds-container--narrow">
+      <div className="ds-row ds-mb-24">
+        <h1 className="ds-title">Assigned Challenges</h1>
+        <Link to="/dashboard/university" className="ds-link">
+          Back to dashboard
+        </Link>
       </div>
 
       {error && (
-        <div className="mb-4 rounded-lg bg-red-50 p-4 text-red-700" role="alert">
-          <p>{error}</p>
-          <button
-            type="button"
-            onClick={() => fetchChallenges()}
-            className="mt-2 font-medium underline"
-          >
-            Try again
-          </button>
+        <div className="ds-alert ds-alert--error ds-mb-16" role="alert">
+          {error}
         </div>
       )}
+      {message && <div className="ds-alert ds-alert--success ds-mb-16">{message}</div>}
 
-      {success && (
-        <div className="mb-4 rounded-lg bg-green-50 p-4 text-green-700" role="status">
-          {success}
-        </div>
-      )}
-
-      {challenges.length === 0 && !error ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center">
-          <ClipboardList className="mx-auto mb-3 h-8 w-8 text-gray-400" />
-          <h2 className="text-lg font-semibold text-gray-900">No assigned challenges</h2>
-          <p className="mt-1 text-gray-600">
-            Challenges assigned to your university will appear here.
+      {!error && challenges.length === 0 ? (
+        <div className="ds-card ds-card__body">
+          <p className="ds-muted">
+            No challenges are assigned to your university right now. You will be notified when
+            the admin assigns one.
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {challenges.map((challenge) => {
-            const isProcessing = processingId === challenge._id;
-            const canRespond = challenge.status === 'assigned';
-            const isExpanded = expandedId === challenge._id;
+        <div className="ds-form">
+          {challenges.map((c) => {
+            const details = [
+              ['Category', toText(c.category)],
+              ['Location', toText(c.location)],
+              ['Priority', toText(c.priority)],
+            ].filter(([, value]) => value);
+            const busy = busyId === c._id;
 
             return (
-              <article
-                key={challenge._id}
-                className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm"
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <h2 className="text-lg font-semibold text-gray-900">{challenge.title}</h2>
-                    <p className="mt-1 text-sm text-gray-600">
-                      {challenge.category} · {challenge.priority} priority
-                    </p>
-                    <p className="mt-2 flex items-center gap-1 text-sm text-gray-500">
-                      <MapPin className="h-4 w-4 shrink-0" />
-                      {challengeLocation(challenge) || 'Location not provided'}
-                    </p>
+              <div key={c._id} className="ds-card">
+                <div className="ds-card__body">
+                  <div className="ds-row ds-mb-8">
+                    <h2 className="ds-subtitle" style={{ fontSize: 18 }}>
+                      {c.title || 'Untitled challenge'}
+                    </h2>
+                    <span className={`ds-chip ds-capitalize ${statusChip[c.status] || ''}`}>
+                      {label(c.status)}
+                    </span>
                   </div>
-                  <span
-                    className={`w-fit rounded-full px-3 py-1 text-sm font-medium ${
-                      statusStyles[challenge.status] || 'bg-gray-100 text-gray-700'
-                    }`}
-                  >
-                    {formatStatus(challenge.status)}
-                  </span>
-                </div>
 
-                <p className="mt-4 whitespace-pre-line text-gray-700">
-                  {challenge.description}
-                </p>
-
-                <div className="mt-4">
-                  <p className="text-sm font-medium text-gray-800">Required expertise</p>
-                  {challenge.requiredExpertise?.length ? (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {challenge.requiredExpertise.map((expertise) => (
-                        <span
-                          key={expertise}
-                          className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700"
-                        >
-                          {expertise}
+                  {c.requiredExpertise?.length > 0 && (
+                    <div className="ds-chips ds-mb-8">
+                      {c.requiredExpertise.map((item) => (
+                        <span key={item} className="ds-chip">
+                          {item}
                         </span>
                       ))}
                     </div>
-                  ) : (
-                    <p className="mt-1 text-sm text-gray-500">None specified</p>
                   )}
-                </div>
 
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center">
                   <button
                     type="button"
-                    onClick={() => setExpandedId(isExpanded ? '' : challenge._id)}
-                    className="text-sm font-medium text-indigo-700 hover:underline"
+                    onClick={() => setOpenId(openId === c._id ? null : c._id)}
+                    className="ds-btn ds-btn--ghost ds-btn--sm"
                   >
-                    {isExpanded ? 'Hide full details' : 'View full details'}
+                    {openId === c._id ? 'Hide details' : 'Show details'}
                   </button>
 
-                  {canRespond && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => respondToChallenge(challenge, 'accept')}
-                        disabled={Boolean(processingId)}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        {isProcessing ? 'Submitting...' : 'Accept Challenge'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => respondToChallenge(challenge, 'reject')}
-                        disabled={Boolean(processingId)}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-rose-300 px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                      >
-                        <XCircle className="h-4 w-4" />
-                        {isProcessing ? 'Submitting...' : 'Reject Challenge'}
-                      </button>
-                    </>
+                  {openId === c._id && (
+                    <div style={{ marginTop: 12 }}>
+                      {c.description && (
+                        <p style={{ margin: '0 0 16px', whiteSpace: 'pre-wrap' }}>
+                          {c.description}
+                        </p>
+                      )}
+                      <div className="ds-grid ds-grid--3">
+                        {details.map(([name, value]) => (
+                          <div key={name}>
+                            <p className="ds-overline ds-mb-8">{name}</p>
+                            <p className="ds-small" style={{ margin: 0 }}>{value}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
 
-                {isExpanded && (
-                  <dl className="mt-4 grid gap-3 rounded-lg bg-gray-50 p-4 text-sm sm:grid-cols-2">
-                    <div>
-                      <dt className="font-medium text-gray-700">Challenge status</dt>
-                      <dd className="mt-1 text-gray-600">{formatStatus(challenge.status)}</dd>
+                <div className="ds-card__footer">
+                  {c.status === 'assigned' ? (
+                    <div className="ds-row" style={{ justifyContent: 'flex-start' }}>
+                      <button
+                        type="button"
+                        onClick={() => respond(c, 'accept')}
+                        disabled={busy}
+                        className="ds-btn ds-btn--primary"
+                      >
+                        {busy ? 'Sending...' : 'Accept'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => respond(c, 'reject')}
+                        disabled={busy}
+                        className="ds-btn ds-btn--secondary"
+                      >
+                        Reject
+                      </button>
                     </div>
-                    <div>
-                      <dt className="font-medium text-gray-700">Category</dt>
-                      <dd className="mt-1 text-gray-600">{challenge.category}</dd>
+                  ) : (
+                    <div className="ds-row" style={{ justifyContent: 'flex-start' }}>
+                      <Link
+                        to={`/university/team/${c._id}`}
+                        className="ds-btn ds-btn--secondary ds-btn--sm"
+                      >
+                        Team
+                      </Link>
+                      <Link
+                        to={`/university/proposal/${c._id}`}
+                        className="ds-btn ds-btn--secondary ds-btn--sm"
+                      >
+                        Proposal
+                      </Link>
+                      <Link
+                        to={`/university/project/${c._id}`}
+                        className="ds-btn ds-btn--secondary ds-btn--sm"
+                      >
+                        Project
+                      </Link>
                     </div>
-                    <div>
-                      <dt className="font-medium text-gray-700">Priority</dt>
-                      <dd className="mt-1 capitalize text-gray-600">{challenge.priority}</dd>
-                    </div>
-                    <div>
-                      <dt className="font-medium text-gray-700">Location</dt>
-                      <dd className="mt-1 text-gray-600">
-                        {challengeLocation(challenge) || 'Not provided'}
-                      </dd>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <dt className="font-medium text-gray-700">Description</dt>
-                      <dd className="mt-1 whitespace-pre-line text-gray-600">
-                        {challenge.description}
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-
-                {challenge.status === 'accepted' && (
-                  <TeamManagement challenge={challenge} />
-                )}
-              </article>
+                  )}
+                </div>
+              </div>
             );
           })}
         </div>

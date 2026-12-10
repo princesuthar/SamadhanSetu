@@ -1,386 +1,359 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Plus, Save, Users, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import api from '../../services/api';
-import ProposalManagement from './ProposalManagement';
 
-const emptyForm = () => ({
-  teamName: '',
-  members: [{ name: '', email: '', department: '' }],
-  facultyMentor: { name: '', email: '', department: '' }
+const emptyMember = { name: '', email: '', department: '' };
+
+const toForm = (team) => ({
+  teamName: team?.teamName || '',
+  members: team?.members?.length
+    ? team.members.map((m) => ({
+        name: m.name || '',
+        email: m.email || '',
+        department: m.department || '',
+      }))
+    : [{ ...emptyMember }],
+  facultyMentor: {
+    name: team?.facultyMentor?.name || '',
+    email: team?.facultyMentor?.email || '',
+    department: team?.facultyMentor?.department || '',
+  },
 });
 
-const TeamManagement = ({ challenge }) => {
+const TeamManagement = () => {
+  const { challengeId } = useParams();
+
   const [team, setTeam] = useState(null);
+  const [form, setForm] = useState(toForm(null));
+  const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const fetchTeam = useCallback(async () => {
-    setLoading(true);
-    setError('');
-
-    try {
-      const response = await api.get(`/teams/challenge/${challenge._id}`);
-      const savedTeam = response.data.data;
-      setTeam(savedTeam);
-      return savedTeam;
-    } catch (err) {
-      if (err.response?.status === 404) {
-        setTeam(null);
-      } else {
-        setError(err.response?.data?.message || 'Unable to load this challenge team.');
-      }
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  }, [challenge._id]);
-
   useEffect(() => {
-    if (challenge.status === 'accepted') {
-      fetchTeam();
-    }
-  }, [challenge.status, fetchTeam]);
+    let cancelled = false;
 
-  const openForm = () => {
+    const load = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await api.get(`/teams/challenge/${challengeId}`);
+        if (cancelled) return;
+        setTeam(res.data.data);
+        setForm(toForm(res.data.data));
+        setEditing(false);
+      } catch (err) {
+        if (cancelled) return;
+        if (err.response?.status === 404) {
+          // No team yet: show the create form
+          setTeam(null);
+          setForm(toForm(null));
+          setEditing(true);
+        } else {
+          setError(err.response?.data?.message || 'Could not load the team');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [challengeId]);
+
+  const setMember = (index, field, value) => {
+    setForm((prev) => ({
+      ...prev,
+      members: prev.members.map((m, i) => (i === index ? { ...m, [field]: value } : m)),
+    }));
+  };
+
+  const addMember = () => {
+    setForm((prev) => ({ ...prev, members: [...prev.members, { ...emptyMember }] }));
+  };
+
+  const removeMember = (index) => {
+    setForm((prev) => ({ ...prev, members: prev.members.filter((_, i) => i !== index) }));
+  };
+
+  const setMentor = (field, value) => {
+    setForm((prev) => ({ ...prev, facultyMentor: { ...prev.facultyMentor, [field]: value } }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
     setError('');
     setSuccess('');
-    setForm(
-      team
-        ? {
-            teamName: team.teamName || '',
-            members: team.members?.length
-              ? team.members.map((member) => ({
-                  name: member.name || '',
-                  email: member.email || '',
-                  department: member.department || ''
-                }))
-              : emptyForm().members,
-            facultyMentor: {
-              name: team.facultyMentor?.name || '',
-              email: team.facultyMentor?.email || '',
-              department: team.facultyMentor?.department || ''
-            }
-          }
-        : emptyForm()
-    );
-    setFormOpen(true);
-  };
 
-  const updateMember = (index, field, value) => {
-    setForm((current) => ({
-      ...current,
-      members: current.members.map((member, memberIndex) =>
-        memberIndex === index ? { ...member, [field]: value } : member
-      )
-    }));
-  };
-
-  const updateMentor = (field, value) => {
-    setForm((current) => ({
-      ...current,
-      facultyMentor: { ...current.facultyMentor, [field]: value }
-    }));
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    if (challenge.status !== 'accepted') {
-      setError('A team can only be created for an accepted challenge.');
+    if (!form.teamName.trim()) {
+      setError('Team name is required.');
+      return;
+    }
+    if (form.members.some((m) => !m.name.trim() || !m.email.trim())) {
+      setError('Every member needs a name and an email.');
+      return;
+    }
+    if (!form.facultyMentor.name.trim() || !form.facultyMentor.email.trim()) {
+      setError('The faculty mentor needs a name and an email.');
       return;
     }
 
-    setSaving(true);
-    setError('');
-    setSuccess('');
-
     const payload = {
+      challengeId,
       teamName: form.teamName.trim(),
-      members: form.members.map((member) => ({
-        name: member.name.trim(),
-        email: member.email.trim(),
-        department: member.department.trim()
+      members: form.members.map((m) => ({
+        name: m.name.trim(),
+        email: m.email.trim(),
+        department: m.department.trim(),
       })),
       facultyMentor: {
         name: form.facultyMentor.name.trim(),
         email: form.facultyMentor.email.trim(),
-        department: form.facultyMentor.department.trim()
-      }
+        department: form.facultyMentor.department.trim(),
+      },
     };
 
+    setSaving(true);
     try {
-      const response = team
+      const res = team
         ? await api.put(`/teams/${team._id}`, payload)
-        : await api.post('/teams', { challengeId: challenge._id, ...payload });
-      setTeam(response.data.data);
-      setFormOpen(false);
-      setSuccess(team ? 'Team details updated successfully.' : 'Team created successfully.');
+        : await api.post('/teams', payload);
+
+      setSuccess(team ? 'Team updated.' : 'Team created.');
+      setTeam(res.data.data);
+      setForm(toForm(res.data.data));
+      setEditing(false);
     } catch (err) {
-      const message = err.response?.data?.message || 'Unable to save team details.';
-      if (!team && err.response?.status === 400) {
-        const existingTeam = await fetchTeam();
-        if (existingTeam) {
-          setFormOpen(false);
-          setSuccess('A team already exists for this challenge. Existing details have been loaded.');
-          return;
-        }
-      }
-      setError(message);
+      setError(err.response?.data?.message || 'Could not save the team');
     } finally {
       setSaving(false);
     }
   };
 
-  if (challenge.status !== 'accepted') return null;
+  const cancelEdit = () => {
+    setForm(toForm(team));
+    setError('');
+    setEditing(false);
+  };
+
+  if (loading) {
+    return <div className="ds-container ds-muted">Loading team...</div>;
+  }
+
+  // The team could not be loaded and this is not the create form
+  if (!team && !editing) {
+    return (
+      <div className="ds-container ds-container--narrow">
+        <div className="ds-alert ds-alert--error ds-mb-16" role="alert">
+          {error || 'Could not load the team'}
+        </div>
+        <Link to="/university/challenges" className="ds-link">
+          Back to challenges
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <section className="mt-5 border-t border-gray-100 pt-4" aria-label="Team management">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="flex items-center gap-2 font-semibold text-gray-900">
-            <Users className="h-4 w-4 text-indigo-600" />
-            Challenge Team
-          </h3>
-          <p className="mt-1 text-sm text-gray-600">
-            Create or update the team working on this accepted challenge.
-          </p>
-        </div>
-
-        {!loading && !error && !formOpen && (
-          <button
-            type="button"
-            onClick={openForm}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-          >
-            {team ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {team ? 'Edit Team' : 'Create Team'}
-          </button>
-        )}
+    <div className="ds-container ds-container--narrow">
+      <div className="ds-row ds-mb-24">
+        <h1 className="ds-title">Team Management</h1>
+        <Link to="/university/challenges" className="ds-link">
+          Back to challenges
+        </Link>
       </div>
 
-      {loading && (
-        <p className="mt-3 text-sm text-gray-500" role="status">Loading team details...</p>
-      )}
-
       {error && (
-        <div className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-          {!formOpen && (
-            <button
-              type="button"
-              onClick={fetchTeam}
-              className="mt-2 font-medium underline"
-            >
-              Retry loading team
-            </button>
-          )}
+        <div className="ds-alert ds-alert--error ds-mb-16" role="alert">
+          {error}
         </div>
       )}
+      {success && <div className="ds-alert ds-alert--success ds-mb-16">{success}</div>}
 
-      {success && (
-        <p className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-700" role="status">
-          {success}
-        </p>
-      )}
-
-      {team && !formOpen && !loading && (
-        <div className="mt-4 grid gap-4 rounded-lg bg-gray-50 p-4 text-sm sm:grid-cols-2">
+      {editing ? (
+        <form onSubmit={handleSubmit} className="ds-card ds-card__body ds-form">
           <div>
-            <p className="font-medium text-gray-800">Team name</p>
-            <p className="mt-1 text-gray-600">{team.teamName}</p>
-          </div>
-          <div>
-            <p className="font-medium text-gray-800">Faculty mentor</p>
-            <p className="mt-1 text-gray-600">
-              {team.facultyMentor?.name} · {team.facultyMentor?.email}
-            </p>
-            {team.facultyMentor?.department && (
-              <p className="text-gray-500">{team.facultyMentor.department}</p>
+            <h2 className="ds-subtitle ds-mb-8">{team ? 'Edit your team' : 'Create your team'}</h2>
+            {!team && (
+              <p className="ds-small ds-muted" style={{ margin: 0 }}>
+                Form a student team and name a faculty mentor for this challenge.
+              </p>
             )}
           </div>
-          <div className="sm:col-span-2">
-            <p className="font-medium text-gray-800">Team members</p>
-            <ul className="mt-2 space-y-2">
-              {team.members?.map((member, index) => (
-                <li key={`${member.email}-${index}`} className="text-gray-600">
-                  {member.name} · {member.email}
-                  {member.department && <span className="text-gray-500"> · {member.department}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
 
-      {formOpen && (
-        <form onSubmit={handleSubmit} className="mt-4 space-y-5 rounded-lg bg-gray-50 p-4">
           <div>
-            <label htmlFor={`team-name-${challenge._id}`} className="mb-1 block text-sm font-medium text-gray-700">
-              Team name
+            <label htmlFor="teamName" className="ds-label">
+              Team name *
             </label>
             <input
-              id={`team-name-${challenge._id}`}
+              id="teamName"
               type="text"
-              required
               maxLength={100}
+              className="ds-input"
               value={form.teamName}
-              onChange={(event) => setForm((current) => ({ ...current, teamName: event.target.value }))}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              onChange={(e) => setForm({ ...form, teamName: e.target.value })}
+              placeholder="For example: Water Solutions Team"
             />
           </div>
 
-          <fieldset className="space-y-3">
-            <legend className="text-sm font-semibold text-gray-800">Team members</legend>
-            {form.members.map((member, index) => (
-              <div key={index} className="grid gap-3 rounded-lg border border-gray-200 bg-white p-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor={`member-name-${challenge._id}-${index}`} className="mb-1 block text-xs font-medium text-gray-600">
-                    Name
-                  </label>
-                  <input
-                    id={`member-name-${challenge._id}-${index}`}
-                    type="text"
-                    required
-                    value={member.name}
-                    onChange={(event) => updateMember(index, 'name', event.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`member-email-${challenge._id}-${index}`} className="mb-1 block text-xs font-medium text-gray-600">
-                    Email
-                  </label>
-                  <input
-                    id={`member-email-${challenge._id}-${index}`}
-                    type="email"
-                    required
-                    value={member.email}
-                    onChange={(event) => updateMember(index, 'email', event.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor={`member-department-${challenge._id}-${index}`} className="mb-1 block text-xs font-medium text-gray-600">
-                    Department (optional)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id={`member-department-${challenge._id}-${index}`}
-                      type="text"
-                      value={member.department}
-                      onChange={(event) => updateMember(index, 'department', event.target.value)}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                    />
+          <div>
+            <div className="ds-row ds-mb-8">
+              <p className="ds-overline">Student members</p>
+              <button type="button" onClick={addMember} className="ds-btn ds-btn--ghost ds-btn--sm">
+                + Add member
+              </button>
+            </div>
+
+            <div className="ds-form">
+              {form.members.map((member, index) => (
+                <div key={index} className="ds-card ds-card__body">
+                  <div className="ds-row ds-mb-8">
+                    <span className="ds-small">Member {index + 1}</span>
                     {form.members.length > 1 && (
                       <button
                         type="button"
-                        disabled={saving}
-                        onClick={() => setForm((current) => ({
-                          ...current,
-                          members: current.members.filter((_, memberIndex) => memberIndex !== index)
-                        }))}
-                        aria-label={`Remove member ${index + 1}`}
-                        className="rounded-lg border border-gray-300 px-3 text-gray-600 hover:bg-gray-100 disabled:opacity-50"
+                        onClick={() => removeMember(index)}
+                        className="ds-btn ds-btn--destructive ds-btn--sm"
                       >
-                        <X className="h-4 w-4" />
+                        Remove
                       </button>
                     )}
                   </div>
+                  <div className="ds-grid ds-grid--3">
+                    <div>
+                      <label className="ds-label">Name *</label>
+                      <input
+                        type="text"
+                        className="ds-input"
+                        value={member.name}
+                        onChange={(e) => setMember(index, 'name', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="ds-label">Email *</label>
+                      <input
+                        type="email"
+                        className="ds-input"
+                        value={member.email}
+                        onChange={(e) => setMember(index, 'email', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="ds-label">Department</label>
+                      <input
+                        type="text"
+                        className="ds-input"
+                        value={member.department}
+                        onChange={(e) => setMember(index, 'department', e.target.value)}
+                      />
+                    </div>
+                  </div>
                 </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="ds-overline ds-mb-8">Faculty mentor</p>
+            <div className="ds-grid ds-grid--3">
+              <div>
+                <label className="ds-label">Name *</label>
+                <input
+                  type="text"
+                  className="ds-input"
+                  value={form.facultyMentor.name}
+                  onChange={(e) => setMentor('name', e.target.value)}
+                  placeholder="Dr. Jane Smith"
+                />
               </div>
-            ))}
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => setForm((current) => ({
-                ...current,
-                members: [...current.members, { name: '', email: '', department: '' }]
-              }))}
-              className="text-sm font-medium text-indigo-700 hover:underline disabled:opacity-50"
-            >
-              + Add team member
-            </button>
-          </fieldset>
+              <div>
+                <label className="ds-label">Email *</label>
+                <input
+                  type="email"
+                  className="ds-input"
+                  value={form.facultyMentor.email}
+                  onChange={(e) => setMentor('email', e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="ds-label">Department</label>
+                <input
+                  type="text"
+                  className="ds-input"
+                  value={form.facultyMentor.department}
+                  onChange={(e) => setMentor('department', e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
 
-          <fieldset className="grid gap-3 rounded-lg border border-gray-200 bg-white p-3 sm:grid-cols-2">
-            <legend className="px-1 text-sm font-semibold text-gray-800">Faculty mentor</legend>
-            <div>
-              <label htmlFor={`mentor-name-${challenge._id}`} className="mb-1 block text-xs font-medium text-gray-600">
-                Name
-              </label>
-              <input
-                id={`mentor-name-${challenge._id}`}
-                type="text"
-                required
-                value={form.facultyMentor.name}
-                onChange={(event) => updateMentor('name', event.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor={`mentor-email-${challenge._id}`} className="mb-1 block text-xs font-medium text-gray-600">
-                Email
-              </label>
-              <input
-                id={`mentor-email-${challenge._id}`}
-                type="email"
-                required
-                value={form.facultyMentor.email}
-                onChange={(event) => updateMentor('email', event.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor={`mentor-department-${challenge._id}`} className="mb-1 block text-xs font-medium text-gray-600">
-                Department (optional)
-              </label>
-              <input
-                id={`mentor-department-${challenge._id}`}
-                type="text"
-                value={form.facultyMentor.department}
-                onChange={(event) => updateMentor('department', event.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </fieldset>
-
-          {error && (
-            <p className="text-sm text-red-700" role="alert">{error}</p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <Save className="h-4 w-4" />
-              {saving ? 'Saving...' : team ? 'Save Changes' : 'Create Team'}
+          <div className="ds-chips">
+            <button type="submit" disabled={saving} className="ds-btn ds-btn--primary">
+              {saving ? 'Saving...' : team ? 'Save changes' : 'Create team'}
             </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => {
-                setFormOpen(false);
-                setError('');
-              }}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-white disabled:opacity-50"
-            >
-              Cancel
-            </button>
+            {team && (
+              <button
+                type="button"
+                onClick={cancelEdit}
+                disabled={saving}
+                className="ds-btn ds-btn--ghost"
+              >
+                Cancel
+              </button>
+            )}
           </div>
         </form>
-      )}
+      ) : (
+        <div className="ds-card">
+          <div className="ds-card__body">
+            <div className="ds-row ds-mb-8">
+              <h2 className="ds-subtitle">{team.teamName}</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccess('');
+                  setEditing(true);
+                }}
+                className="ds-btn ds-btn--secondary ds-btn--sm"
+              >
+                Edit team
+              </button>
+            </div>
+            <p className="ds-overline ds-mb-8">Student members</p>
+          </div>
 
-      {team && !formOpen && !loading && (
-        <ProposalManagement challenge={challenge} team={team} />
+          <div className="ds-list" style={{ borderTop: '1px solid var(--ds-border)' }}>
+            {team.members.map((m, index) => (
+              <div key={m._id || index} className="ds-list__row">
+                <div>
+                  <div>{m.name}</div>
+                  <div className="ds-caption ds-muted">{m.email}</div>
+                </div>
+                {m.department && <span className="ds-chip">{m.department}</span>}
+              </div>
+            ))}
+          </div>
+
+          <div className="ds-card__body" style={{ borderTop: '1px solid var(--ds-border)' }}>
+            <p className="ds-overline ds-mb-8">Faculty mentor</p>
+            <div>{team.facultyMentor?.name}</div>
+            <div className="ds-caption ds-muted">{team.facultyMentor?.email}</div>
+            {team.facultyMentor?.department && (
+              <div className="ds-caption ds-muted">{team.facultyMentor.department}</div>
+            )}
+          </div>
+
+          <div className="ds-card__footer">
+            <Link to={`/university/proposal/${challengeId}`} className="ds-btn ds-btn--primary">
+              Continue to proposal
+            </Link>
+          </div>
+        </div>
       )}
-    </section>
+    </div>
   );
 };
 

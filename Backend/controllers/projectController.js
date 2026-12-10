@@ -1,11 +1,12 @@
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const Project = require('../models/Project');
-const Proposal = require('../models/Proposal');
 const University = require('../models/University');
 const Challenge = require('../models/Challenge');
 const User = require('../models/User');
 const createNotification = require('../utils/createNotification');
+const { syncChallengeStatus } = require('../utils/syncChallengeStatus');
+const { uploadToCloudinary, deleteFromCloudinary } = require('../config/cloudinary');
 const notifyProjectStakeholders = require('../utils/notifyProjectStakeholders');
 const { syncProjectProgress } = require('../services/projectProgressService');
 
@@ -156,12 +157,13 @@ const updateProgress = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, data: project });
 });
 
-// @desc    Submit final report
+// @desc    Submit final report (summary, plus an optional PDF)
 // @route   PUT /api/projects/:id/final-report
 // @access  Private (university only)
+// Body: JSON { summary }  or  multipart/form-data with "summary" and one file in the field "images"
 const submitFinalReport = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { summary, fileUrl } = req.body;
+  const summary = String(req.body.summary || '').trim();
 
   if (!isValidObjectId(id)) {
     return res.status(400).json({ success: false, message: 'Invalid project ID' });
@@ -200,15 +202,60 @@ const submitFinalReport = asyncHandler(async (req, res) => {
     });
   }
 
+  // Upload the attached file only after every check has passed
+  let fileUrl = req.body.fileUrl || '';
+  let uploaded = null;
+
+  if (req.files && req.files.length > 0) {
+    try {
+      uploaded = await uploadToCloudinary(req.files[0], 'samadhansetu/reports');
+    } catch (err) {
+      return res.status(502).json({
+        success: false,
+        message: `File upload failed: ${err.message || 'unknown error'}`
+      });
+    }
+
+    fileUrl = uploaded.url || uploaded.secure_url || '';
+    if (!fileUrl) {
+      await deleteFromCloudinary(
+        uploaded.publicId || uploaded.public_id,
+        uploaded.resourceType || uploaded.resource_type || 'image'
+      );
+      return res.status(500).json({ success: false, message: 'Upload finished but no file URL was returned' });
+    }
+  }
+
   const wasFinalReportSubmitted = Boolean(project.finalReport?.submittedAt);
   project.finalReport = {
     summary: summary.trim(),
-    fileUrl: fileUrl || '',
+    fileUrl,
     submittedAt: new Date()
   };
   project.status = 'completed';
   project.progress = 100;
-  await project.save();
+
+  try {
+    await project.save();
+  } catch (err) {
+    // Do not leave an orphan file in Cloudinary if the save failed
+    if (uploaded) {
+      await deleteFromCloudinary(
+        uploaded.publicId || uploaded.public_id,
+        uploaded.resourceType || uploaded.resource_type || 'image'
+      );
+    }
+    throw err;
+  }
+
+  // Stage 5: the challenge is completed once the final report is in
+  await syncChallengeStatus(
+    project.challenge,
+    'completed',
+    'Final report submitted, project completed',
+    req.user._id,
+    ['accepted', 'in_progress']
+  );
 
   if (!wasFinalReportSubmitted) {
     const challenge = await Challenge.findById(project.challenge);
@@ -228,7 +275,7 @@ const submitFinalReport = asyncHandler(async (req, res) => {
 });
 
 // @desc    Get all projects (admin only)
-// @route   GET /api/admin/projects
+// @route   GET /api/projects/admin
 // @access  Private (admin only)
 const getAllProjects = asyncHandler(async (req, res) => {
   const { status } = req.query;
