@@ -7,7 +7,14 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "seed": "node scripts/seedAdmin.js",
-    "seed:demo": "node scripts/seedDemo.js"
+    "seed:demo": "node scripts/seedDemo.js",
+    "test:collaborations": "node scripts/testCollaborationReview.js",
+    "test:proposals": "node scripts/testProposalWorkflow.js",
+    "test:projects": "node scripts/testProjectMilestones.js",
+    "test:analytics": "node scripts/testAnalytics.js",
+    "test:impact": "node scripts/testSocialImpact.js",
+    "test:notifications": "node scripts/testNotifications.js && node scripts/testChallengeReviewNotifications.js && node scripts/testChallengeAssignmentNotifications.js && node scripts/testAccountVerificationNotifications.js",
+    "test:citizen": "node scripts/testCitizenChallenges.js"
   },
   "keywords": [
     "grievance",

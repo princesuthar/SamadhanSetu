@@ -83,7 +83,7 @@ const getAnalytics = asyncHandler(async (req, res) => {
     projects = {
       available: true,
       total,
-      active: (byStatus.in_progress || 0) + (byStatus.active || 0) + (byStatus.approved || 0),
+      active: byStatus.in_progress || 0,
       completed: byStatus.completed || 0,
       byStatus
     };
@@ -94,9 +94,17 @@ const getAnalytics = asyncHandler(async (req, res) => {
     universitiesCount = await University.countDocuments();
   }
 
-  let proposalsCount = 0;
+  let proposals = { available: Boolean(Proposal), total: 0, byStatus: {} };
   if (Proposal) {
-    proposalsCount = await Proposal.countDocuments();
+    const [total, byStatusRows] = await Promise.all([
+      Proposal.countDocuments(),
+      Proposal.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
+    ]);
+    proposals = {
+      available: true,
+      total,
+      byStatus: aggToMap(byStatusRows)
+    };
   }
 
   res.status(200).json({
@@ -118,10 +126,7 @@ const getAnalytics = asyncHandler(async (req, res) => {
       },
       challenges,
       projects,
-      proposals: {
-        available: Boolean(Proposal),
-        total: proposalsCount
-      },
+      proposals,
       notifications: {
         total: totalNotifications
       },

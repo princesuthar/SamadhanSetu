@@ -110,7 +110,7 @@ const getProposalByChallenge = asyncHandler(async (req, res) => {
 });
 
 // @desc    Admin review proposal (approve/reject)
-// @route   PUT /api/admin/proposals/:id/review
+// @route   PUT /api/proposals/admin/:id/review
 // @access  Private (admin only)
 const reviewProposal = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -129,27 +129,54 @@ const reviewProposal = asyncHandler(async (req, res) => {
   }
 
   if (proposal.status !== 'submitted') {
-    return res.status(400).json({ success: false, message: 'Proposal has already been reviewed' });
+    return res.status(409).json({ success: false, message: 'Proposal has already been reviewed' });
   }
 
-  proposal.status = action === 'approve' ? 'approved' : 'rejected';
-  proposal.adminRemarks = adminRemarks || '';
-  proposal.reviewedAt = new Date();
-  await proposal.save();
+  const Project = action === 'approve'
+    ? getOptionalModel('Project', '../models/Project')
+    : null;
+  if (action === 'approve' && !Project) {
+    return res.status(503).json({
+      success: false,
+      message: 'Project creation is unavailable. Please try again later.'
+    });
+  }
 
-  // If approved, create a Project record
+  const updatedProposal = await Proposal.findOneAndUpdate(
+    { _id: proposal._id, status: 'submitted' },
+    {
+      $set: {
+        status: action === 'approve' ? 'approved' : 'rejected',
+        adminRemarks: adminRemarks || '',
+        reviewedAt: new Date()
+      }
+    },
+    { new: true, runValidators: true }
+  );
+  if (!updatedProposal) {
+    return res.status(409).json({ success: false, message: 'Proposal has already been reviewed' });
+  }
+
   if (action === 'approve') {
-    const Project = getOptionalModel('Project', '../models/Project');
-    if (Project) {
-      await Project.create({
-        challenge: proposal.challenge._id,
-        university: proposal.university._id,
-        proposal: proposal._id,
-        team: proposal.team,
-        title: `Solution for: ${proposal.challenge.title}`,
-        status: 'in_progress',
-        progress: 0
-      });
+    try {
+      const existingProject = await Project.findOne({ proposal: updatedProposal._id });
+      if (!existingProject) {
+        await Project.create({
+          challenge: proposal.challenge._id,
+          university: proposal.university._id,
+          proposal: proposal._id,
+          team: proposal.team,
+          title: `Solution for: ${proposal.challenge.title}`,
+          status: 'in_progress',
+          progress: 0
+        });
+      }
+    } catch (error) {
+      await Proposal.updateOne(
+        { _id: updatedProposal._id, status: 'approved' },
+        { $set: { status: 'submitted', adminRemarks: '', reviewedAt: null } }
+      );
+      throw error;
     }
   }
 
@@ -176,11 +203,18 @@ const reviewProposal = asyncHandler(async (req, res) => {
     }
   }
 
-  res.status(200).json({ success: true, data: proposal });
+  res.status(200).json({
+    success: true,
+    data: {
+      ...updatedProposal.toObject(),
+      university: proposal.university,
+      challenge: proposal.challenge
+    }
+  });
 });
 
 // @desc    Get all proposals (admin only)
-// @route   GET /api/admin/proposals
+// @route   GET /api/proposals/admin
 // @access  Private (admin only)
 const getAllProposals = asyncHandler(async (req, res) => {
   const { status } = req.query;
