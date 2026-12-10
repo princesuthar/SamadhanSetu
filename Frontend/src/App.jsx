@@ -25,9 +25,16 @@ import MyChallenges from './pages/citizen/MyChallenges';
 import ChallengeDetails from './pages/citizen/ChallengeDetails';
 import AdminChallengeReview from './pages/admin/AdminChallengeReview';
 
-// Member 2 Pages (University Profile & Expertise)
+// Member 2 Pages (University and Proposal Review)
 import UniversityProfile from './pages/university/UniversityProfile';
 import ExpertiseManagement from './pages/university/ExpertiseManagement';
+import AssignedChallenges from './pages/university/AssignedChallenges';
+import TeamManagement from './pages/university/TeamManagement';
+import ProposalSubmission from './pages/university/ProposalSubmission';
+import ProjectDashboard from './pages/university/ProjectDashboard';
+import FinalReport from './pages/university/FinalReport';
+import AdminProposalReview from './pages/admin/AdminProposalReview';
+import UniversityProjects from './pages/university/UniversityProjects';
 
 // Member 3 Pages (Industry, Admin, Shared Collaborations)
 import IndustryProfile from './pages/industry/IndustryProfile';
@@ -38,6 +45,7 @@ import MyCollaborations from './pages/industry/MyCollaborations';
 import ManageUsers from './pages/admin/ManageUsers';
 import SocialImpact from './pages/admin/SocialImpact';
 import ManageCollaborations from './pages/shared/ManageCollaborations';
+import AdminProjects from './pages/admin/AdminProjects';
 
 function App() {
   return (
@@ -67,7 +75,15 @@ function App() {
               <Route path="/dashboard/university" element={<UniversityDashboard />} />
               <Route path="/university/profile" element={<UniversityProfile />} />
               <Route path="/university/expertise" element={<ExpertiseManagement />} />
+              <Route path="/university/assigned-challenges" element={<AssignedChallenges />} />
+              <Route path="/university/projects" element={<UniversityProjects />} />
               <Route path="/university/collaborations" element={<ManageCollaborations />} />
+              <Route path="/university/challenges" element={<AssignedChallenges />} />
+              <Route path="/university/team/:challengeId" element={<TeamManagement />} />
+              <Route path="/university/proposal/:challengeId" element={<ProposalSubmission />} />
+              <Route path="/university/project/:challengeId" element={<ProjectDashboard />} />
+              {/* The value in this URL is the CHALLENGE id, even though the page calls it projectId */}
+              <Route path="/university/final-report/:projectId" element={<FinalReport />} />
             </Route>
           </Route>
 
@@ -88,6 +104,8 @@ function App() {
               <Route path="/admin/users" element={<ManageUsers />} />
               <Route path="/admin/collaborations" element={<ManageCollaborations />} />
               <Route path="/admin/challenges" element={<AdminChallengeReview />} />
+              <Route path="/admin/proposals" element={<AdminProposalReview />} />
+              <Route path="/admin/projects" element={<AdminProjects />} />
               <Route path="/admin/impact" element={<SocialImpact />} />
             </Route>
           </Route>

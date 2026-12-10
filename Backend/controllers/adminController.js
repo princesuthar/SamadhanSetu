@@ -68,6 +68,7 @@ async function updateUserAccountStatus(req, res, { nextStatus, actionVerb, title
     });
   }
 
+  const statusChanged = user.accountStatus !== nextStatus;
   user.accountStatus = nextStatus;
   await user.save();
 
@@ -75,14 +76,16 @@ async function updateUserAccountStatus(req, res, { nextStatus, actionVerb, title
     await Industry.updateMany({ user: user._id }, { verified: nextStatus === 'verified' });
   }
 
-  await Promise.all([
-    createNotification(user._id, title, message, 'verification', user._id),
-    sendEmail({
-      to: user.email,
-      subject: `SamadhanSetu — ${title}`,
-      text: `Hello ${user.name},\n\n${message}\n\nRegards,\nSamadhanSetu Admin Team`
-    })
-  ]);
+  if (statusChanged) {
+    await Promise.all([
+      createNotification(user._id, title, message, 'verification', user._id),
+      sendEmail({
+        to: user.email,
+        subject: `SamadhanSetu — ${title}`,
+        text: `Hello ${user.name},\n\n${message}\n\nRegards,\nSamadhanSetu Admin Team`
+      })
+    ]);
+  }
 
   return res.status(200).json({
     success: true,

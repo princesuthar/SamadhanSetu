@@ -4,6 +4,18 @@ import { Bell, Check, CheckCheck, Trash2, Menu, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
+// Quick links shown next to the logo. Add other roles' links here as needed.
+const NAV_LINKS = {
+  university: [
+    ['Assigned Challenges', '/university/challenges'],
+    ['Profile', '/university/profile'],
+    ['Expertise', '/university/expertise'],
+  ],
+  admin: [
+    ['Proposals', '/admin/proposals'],
+  ],
+};
+
 const Navbar = ({ role, onToggleSidebar }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -12,34 +24,54 @@ const Navbar = ({ role, onToggleSidebar }) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [loadingNotifs, setLoadingNotifs] = useState(false);
+  const [notificationError, setNotificationError] = useState('');
   const dropdownRef = useRef(null);
+  const notificationUserId = useRef(user?.id);
+  const userId = user?.id;
+  notificationUserId.current = userId;
 
   const fetchNotifications = useCallback(async () => {
-    if (!user) return;
+    const requestedUserId = userId;
+    if (!requestedUserId) return;
     try {
       setLoadingNotifs(true);
       const res = await api.get('/notifications');
-      if (res.data?.success) {
-        const items = res.data.data || [];
-        setNotifications(items);
-        setUnreadCount(
-          typeof res.data.unreadCount === 'number'
-            ? res.data.unreadCount
-            : items.filter((n) => !n.read).length
-        );
+      if (notificationUserId.current !== requestedUserId) return;
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Unable to load notifications.');
       }
+      const items = res.data.data || [];
+      setNotifications(items);
+      setUnreadCount(
+        typeof res.data.unreadCount === 'number'
+          ? res.data.unreadCount
+          : items.filter((n) => !n.read).length
+      );
+      setNotificationError('');
     } catch (err) {
-      // Silently ignore transient poll errors
+      if (notificationUserId.current !== requestedUserId) return;
+      setNotificationError(
+        err.response?.data?.message || err.message || 'Unable to load notifications.'
+      );
     } finally {
-      setLoadingNotifs(false);
+      if (notificationUserId.current === requestedUserId) {
+        setLoadingNotifs(false);
+      }
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
+    setNotifications([]);
+    setUnreadCount(0);
+    setDropdownOpen(false);
+    setNotificationError('');
+    setLoadingNotifs(false);
+    if (!userId) return undefined;
+
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 30000);
     return () => clearInterval(interval);
-  }, [fetchNotifications]);
+  }, [userId, fetchNotifications]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -52,37 +84,70 @@ const Navbar = ({ role, onToggleSidebar }) => {
   }, []);
 
   const handleMarkAsRead = async (id) => {
+    const requestedUserId = userId;
+    if (!requestedUserId) return;
     try {
-      await api.put(`/notifications/${id}/read`);
+      const res = await api.put(`/notifications/${id}/read`);
+      if (notificationUserId.current !== requestedUserId) return;
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Unable to mark notification as read.');
+      }
+      const target = notifications.find((n) => n._id === id);
       setNotifications((prev) =>
         prev.map((n) => (n._id === id ? { ...n, read: true } : n))
       );
-      setUnreadCount((c) => Math.max(0, c - 1));
+      if (target && !target.read) {
+        setUnreadCount((c) => Math.max(0, c - 1));
+      }
+      setNotificationError('');
     } catch (err) {
-      console.error('Failed to mark notification read:', err);
+      if (notificationUserId.current !== requestedUserId) return;
+      setNotificationError(
+        err.response?.data?.message || err.message || 'Unable to mark notification as read.'
+      );
     }
   };
 
   const handleMarkAllRead = async () => {
+    const requestedUserId = userId;
+    if (!requestedUserId) return;
     try {
-      await api.put('/notifications/read-all');
+      const res = await api.put('/notifications/read-all');
+      if (notificationUserId.current !== requestedUserId) return;
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Unable to mark notifications as read.');
+      }
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
       setUnreadCount(0);
+      setNotificationError('');
     } catch (err) {
-      console.error('Failed to mark all notifications read:', err);
+      if (notificationUserId.current !== requestedUserId) return;
+      setNotificationError(
+        err.response?.data?.message || err.message || 'Unable to mark notifications as read.'
+      );
     }
   };
 
   const handleDelete = async (id) => {
+    const requestedUserId = userId;
+    if (!requestedUserId) return;
     try {
-      await api.delete(`/notifications/${id}`);
+      const res = await api.delete(`/notifications/${id}`);
+      if (notificationUserId.current !== requestedUserId) return;
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Unable to delete notification.');
+      }
       const target = notifications.find((n) => n._id === id);
       setNotifications((prev) => prev.filter((n) => n._id !== id));
       if (target && !target.read) {
         setUnreadCount((c) => Math.max(0, c - 1));
       }
+      setNotificationError('');
     } catch (err) {
-      console.error('Failed to delete notification:', err);
+      if (notificationUserId.current !== requestedUserId) return;
+      setNotificationError(
+        err.response?.data?.message || err.message || 'Unable to delete notification.'
+      );
     }
   };
 
@@ -104,6 +169,8 @@ const Navbar = ({ role, onToggleSidebar }) => {
     suspended: 'bg-red-50 text-red-700 border-red-200'
   };
 
+  const links = NAV_LINKS[role] || [];
+
   return (
     <nav className="genesis-nav genesis-container fixed top-0 left-0 right-0 z-30 flex items-center justify-between">
       <div className="flex items-center space-x-3">
@@ -123,6 +190,20 @@ const Navbar = ({ role, onToggleSidebar }) => {
         <span className={`genesis-chip ${roleColors[role] || 'bg-gray-600'}`}>
           {role?.toUpperCase()}
         </span>
+
+        {links.length > 0 && (
+          <div className="hidden md:flex items-center space-x-4 pl-3">
+            {links.map(([text, path]) => (
+              <Link
+                key={path}
+                to={path}
+                className="text-sm font-medium text-gray-600 hover:text-indigo-600"
+              >
+                {text}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center space-x-4">
@@ -177,12 +258,25 @@ const Navbar = ({ role, onToggleSidebar }) => {
                 )}
               </div>
 
+              {notificationError && (
+                <div role="alert" className="flex items-center justify-between gap-3 border-b border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700">
+                  <span>{notificationError}</span>
+                  <button
+                    type="button"
+                    onClick={fetchNotifications}
+                    className="shrink-0 font-semibold underline"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
               <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
                 {loadingNotifs && notifications.length === 0 ? (
                   <div className="p-6 text-center text-sm text-gray-500">
                     Loading notifications...
                   </div>
-                ) : notifications.length === 0 ? (
+                ) : notifications.length === 0 && !notificationError ? (
                   <div className="p-6 text-center text-sm text-gray-500">
                     No notifications yet.
                   </div>

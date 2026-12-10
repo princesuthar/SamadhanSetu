@@ -1,10 +1,54 @@
 const mongoose = require('mongoose');
 const asyncHandler = require('express-async-handler');
+const Challenge = require('../models/Challenge');
 const University = require('../models/University');
 const User = require('../models/User');
-const Challenge = require('../models/Challenge');
-const createNotification = require('../utils/createNotification');
+const notificationModule = require('../utils/createNotification');
 const { rankUniversities } = require('../services/matchingService');
+
+// Works whether the helper is exported as a function or as { createNotification }
+const createNotification = notificationModule.createNotification || notificationModule;
+
+// @desc    Get challenges assigned to the logged-in university
+// @route   GET /api/universities/assigned
+// @access  Private (university only)
+const getAssignedChallenges = asyncHandler(async (req, res) => {
+  const university = await University.findOne({ user: req.user._id }).select('_id');
+
+  if (!university) {
+    return res.status(404).json({
+      success: false,
+      message: 'University profile not found'
+    });
+  }
+
+  const challenges = await Challenge.find({
+    $or: [
+      {
+        assignedUniversity: university._id
+      },
+      {
+        status: 'rejected',
+        $expr: {
+          $eq: [
+            { $arrayElemAt: ['$statusHistory.changedBy', -1] },
+            req.user._id
+          ]
+        }
+      }
+    ]
+  })
+    .select(
+      'title category description state district villageOrCity location priority requiredExpertise status createdAt updatedAt'
+    )
+    .sort({ updatedAt: -1 });
+
+  res.status(200).json({
+    success: true,
+    count: challenges.length,
+    data: challenges
+  });
+});
 
 // @desc    Get university recommendations for a challenge
 // @route   GET /api/universities/matches/:id
@@ -107,7 +151,7 @@ const getUniversityMatches = asyncHandler(async (req, res) => {
 });
 
 // @desc    University accept or reject an assigned challenge
-// @route   PUT /api/university/accept/:id
+// @route   PUT /api/universities/accept/:id
 // @access  Private (university only)
 const acceptChallenge = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -194,4 +238,52 @@ const acceptChallenge = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, data: challenge });
 });
 
-module.exports = { getUniversityMatches, acceptChallenge };
+// @desc    List challenges assigned to the logged-in university
+// @route   GET /api/universities/challenges
+// @access  Private (university only)
+// Note: a challenge the university rejected has no assigned university any more, so it leaves this list.
+const getMyChallenges = asyncHandler(async (req, res) => {
+  const university = await University.findOne({ user: req.user._id });
+  if (!university) {
+    return res.status(404).json({ success: false, message: 'University profile not found' });
+  }
+
+  const challenges = await Challenge.find({ assignedUniversity: university._id })
+    .select('-submittedBy') // do not expose the citizen to the university
+    .sort({ updatedAt: -1 });
+
+  res.status(200).json({ success: true, count: challenges.length, data: challenges });
+});
+
+// @desc    Get one challenge assigned to the logged-in university
+// @route   GET /api/universities/challenges/:id
+// @access  Private (university only)
+const getMyChallengeById = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ success: false, message: 'Invalid challenge ID' });
+  }
+
+  const university = await University.findOne({ user: req.user._id });
+  if (!university) {
+    return res.status(404).json({ success: false, message: 'University profile not found' });
+  }
+
+  const challenge = await Challenge.findOne({
+    _id: req.params.id,
+    assignedUniversity: university._id,
+  }).select('-submittedBy');
+
+  if (!challenge) {
+    return res.status(404).json({ success: false, message: 'Challenge not found for your university' });
+  }
+
+  res.status(200).json({ success: true, data: challenge });
+});
+
+module.exports = {
+  getAssignedChallenges,
+  getUniversityMatches,
+  acceptChallenge,
+  getMyChallenges,
+  getMyChallengeById
+};
