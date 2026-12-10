@@ -298,3 +298,86 @@ code, pre, .ds-code {
 @media (min-width: 768px) {
   .ds-dept-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 }
+
+/* ---------- Extras for the Stage 4 pages ---------- */
+.ds-mb-2 { margin-bottom: 8px; }
+.ds-mb-4 { margin-bottom: 16px; }
+.ds-mb-6 { margin-bottom: 24px; }
+.ds-mt-1 { margin-top: 4px; }
+.ds-mt-2 { margin-top: 8px; }
+.ds-mt-4 { margin-top: 16px; }
+.ds-mt-8 { margin-top: 8px; }
+.ds-mt-16 { margin-top: 16px; }
+.ds-mr-4 { margin-right: 16px; }
+.ds-gap-4 { gap: 16px; }
+.ds-text-small { font-size: 18px; }
+
+/* Chips used as filter buttons */
+.ds-chip-btn { border: 0; cursor: pointer; font-family: inherit; }
+.ds-chip-btn:hover { background: #E5E7EB; }
+.ds-chip-btn.ds-chip--active:hover { background: var(--ds-primary-hover); }
+
+/* Progress bar */
+.ds-progress {
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--ds-border);
+  overflow: hidden;
+}
+.ds-progress__bar {
+  height: 100%;
+  background: var(--ds-success);
+  transition: width 300ms;
+}
+
+/* Modal dialog */
+.ds-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 10, 10, 0.5);
+}
+.ds-modal {
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 24px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: 12px;
+}
+.ds-modal__actions { display: flex; gap: 12px; margin-top: 24px; }
+.ds-modal__actions .ds-btn { flex: 1; }
+
+/* ---------- Stage 5: small-screen fixes ---------- */
+.ds-btn {
+  height: auto;
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.ds-btn--sm {
+  min-height: 32px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.ds-btn--lg { min-height: 44px; }
+
+.ds-list__row { flex-wrap: wrap; }
+.ds-card__body,
+.ds-card__footer { overflow-wrap: break-word; }
+
+@media (max-width: 640px) {
+  .ds-container { padding-left: 16px; padding-right: 16px; }
+  .ds-title { font-size: 26px; }
+  .ds-subtitle { font-size: 20px; }
+  .ds-card__body { padding: 16px; }
+  .ds-card__footer { padding: 12px 16px; }
+  .ds-modal { padding: 16px; }
+}
