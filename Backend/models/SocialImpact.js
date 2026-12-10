@@ -23,7 +23,11 @@ const socialImpactSchema = new mongoose.Schema(
     beneficiariesCount: {
       type: Number,
       required: [true, 'Please enter estimated beneficiaries reached'],
-      min: [1, 'Beneficiaries count must be at least 1']
+      min: [1, 'Beneficiaries count must be at least 1'],
+      validate: {
+        validator: Number.isSafeInteger,
+        message: 'Beneficiaries count must be a positive whole number'
+      }
     },
     targetGroup: {
       type: String,

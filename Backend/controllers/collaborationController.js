@@ -1,10 +1,12 @@
 const asyncHandler = require('express-async-handler');
 const Collaboration = require('../models/Collaboration');
 const Industry = require('../models/Industry');
+const University = require('../models/University');
 const User = require('../models/User');
 const createNotification = require('../utils/createNotification');
 const sendEmail = require('../utils/sendEmail');
 const { getOptionalModel } = require('../utils/optionalModel');
+const { syncProjectProgress } = require('../services/projectProgressService');
 
 // Helper: detect field name on Project schema (M2 uses challenge/university/status; legacy uses *Id/projectStatus)
 function getProjectSchemaFields(Project) {
@@ -32,10 +34,23 @@ const getApprovedProjects = asyncHandler(async (req, res) => {
   const { search, status } = req.query;
   const { challengePath, universityPath, statusPath } = getProjectSchemaFields(Project);
   const query = {};
-  if (status && status !== 'all') {
-    query[statusPath] = status;
-  } else {
-    query[statusPath] = { $in: ['approved', 'in_progress', 'active', 'started'] };
+
+  if (Project.schema.path('proposal')) {
+    const Proposal = getOptionalModel('Proposal', '../models/Proposal');
+    if (!Proposal) {
+      return res.status(503).json({
+        success: false,
+        message: 'Proposal records are unavailable, so project approval cannot be verified.'
+      });
+    }
+
+    const approvedProposals = await Proposal.find({ status: 'approved' }).select('_id');
+    const approvedProposalIds = approvedProposals.map((proposal) => proposal._id);
+    query.$or = [
+      { proposal: { $in: approvedProposalIds } },
+      { proposal: { $exists: false } },
+      { proposal: null }
+    ];
   }
 
   let projectsQuery = Project.find(query).sort({ createdAt: -1 });
@@ -55,7 +70,13 @@ const getApprovedProjects = asyncHandler(async (req, res) => {
     });
   }
 
-  let projects = await projectsQuery.lean();
+  let projects = await projectsQuery;
+  await Promise.all(projects.map((project) => syncProjectProgress(project)));
+  projects = status && status !== 'all'
+    ? projects.filter((project) => project[statusPath] === status)
+    : projects.filter((project) =>
+        ['approved', 'in_progress', 'active', 'started'].includes(project[statusPath])
+      );
 
   if (search && search.trim()) {
     const term = search.trim().toLowerCase();
@@ -265,10 +286,17 @@ const respondToCollaboration = asyncHandler(async (req, res) => {
   }
 
   const { status, remarks } = req.body;
-  if (!['accepted', 'rejected'].includes(status)) {
+  if (typeof status !== 'string' || !['accepted', 'rejected'].includes(status)) {
     return res.status(400).json({
       success: false,
       message: 'Status must be either "accepted" or "rejected"'
+    });
+  }
+
+  if (remarks !== undefined && (typeof remarks !== 'string' || remarks.length > 500)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Remarks must be a string of 500 characters or fewer'
     });
   }
 
@@ -280,11 +308,75 @@ const respondToCollaboration = asyncHandler(async (req, res) => {
     });
   }
 
-  collaboration.status = status;
-  collaboration.reviewedBy = req.user.id;
-  collaboration.reviewRemarks = remarks || '';
-  collaboration.reviewedAt = new Date();
-  await collaboration.save();
+  if (req.user.role === 'university') {
+    const Project = getOptionalModel('Project', '../models/Project');
+    if (!Project) {
+      return res.status(503).json({
+        success: false,
+        message: 'Project ownership could not be verified at this time.'
+      });
+    }
+
+    const university = await University.findOne({
+      $or: [{ user: req.user._id }, { userId: req.user._id }]
+    });
+    if (!university) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your university profile is not authorized to review this request.'
+      });
+    }
+
+    const project = await Project.findById(collaboration.projectId);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: 'Project associated with this collaboration was not found.'
+      });
+    }
+
+    const { universityPath } = getProjectSchemaFields(Project);
+    if (String(project[universityPath]) !== String(university._id)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You are not authorized to respond to this collaboration request.'
+      });
+    }
+  }
+
+  if (collaboration.status !== 'pending') {
+    return res.status(409).json({
+      success: false,
+      message: 'This collaboration request has already been reviewed.'
+    });
+  }
+
+  const updatedCollaboration = await Collaboration.findOneAndUpdate(
+    { _id: collaboration._id, status: 'pending' },
+    {
+      $set: {
+        status,
+        reviewedBy: req.user.id,
+        reviewRemarks: remarks || '',
+        reviewedAt: new Date()
+      }
+    },
+    { new: true, runValidators: true }
+  );
+  if (!updatedCollaboration) {
+    const currentCollaboration = await Collaboration.findById(req.params.id);
+    if (!currentCollaboration) {
+      return res.status(404).json({
+        success: false,
+        message: 'Collaboration request not found'
+      });
+    }
+
+    return res.status(409).json({
+      success: false,
+      message: 'This collaboration request has already been reviewed.'
+    });
+  }
 
   const notifTitle = `Collaboration ${status === 'accepted' ? 'Accepted' : 'Rejected'}`;
   const notifMessage = `Your ${collaboration.supportType} collaboration request has been ${status}.${remarks ? ` Remarks: ${remarks}` : ''}`;
@@ -310,7 +402,7 @@ const respondToCollaboration = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     success: true,
-    data: collaboration
+    data: updatedCollaboration
   });
 });
 

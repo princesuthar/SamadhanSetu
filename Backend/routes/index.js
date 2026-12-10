@@ -1,3 +1,4 @@
+
 const express = require('express');
 const authRoutes = require('./authRoutes');
 const universityRoutes = require('./universityRoutes');
@@ -15,7 +16,11 @@ const router = express.Router();
 
 // Health check for deployment monitoring
 router.get('/health', (req, res) => {
-  res.status(200).json({ success: true, status: 'ok', service: 'samadhansetu-api' });
+  res.status(200).json({
+    success: true,
+    status: 'ok',
+    service: 'samadhansetu-api'
+  });
 });
 
 // Mount routes

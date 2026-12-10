@@ -112,7 +112,7 @@ const BrowseProjects = () => {
           >
             <option value="all">Active Projects</option>
             <option value="in_progress">In Progress</option>
-            <option value="approved">Approved</option>
+            <option value="completed">Completed</option>
           </select>
 
           <form onSubmit={handleSearch} className="flex gap-2 flex-1">
