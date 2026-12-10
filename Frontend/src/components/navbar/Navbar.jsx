@@ -4,6 +4,18 @@ import { Bell, Check, CheckCheck, Trash2, Menu, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
+// Quick links shown next to the logo. Add other roles' links here as needed.
+const NAV_LINKS = {
+  university: [
+    ['Assigned Challenges', '/university/challenges'],
+    ['Profile', '/university/profile'],
+    ['Expertise', '/university/expertise'],
+  ],
+  admin: [
+    ['Proposals', '/admin/proposals'],
+  ],
+};
+
 const Navbar = ({ role, onToggleSidebar }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -104,6 +116,8 @@ const Navbar = ({ role, onToggleSidebar }) => {
     suspended: 'bg-red-50 text-red-700 border-red-200'
   };
 
+  const links = NAV_LINKS[role] || [];
+
   return (
     <nav className="genesis-nav genesis-container fixed top-0 left-0 right-0 z-30 flex items-center justify-between">
       <div className="flex items-center space-x-3">
@@ -123,6 +137,20 @@ const Navbar = ({ role, onToggleSidebar }) => {
         <span className={`genesis-chip ${roleColors[role] || 'bg-gray-600'}`}>
           {role?.toUpperCase()}
         </span>
+
+        {links.length > 0 && (
+          <div className="hidden md:flex items-center space-x-4 pl-3">
+            {links.map(([text, path]) => (
+              <Link
+                key={path}
+                to={path}
+                className="text-sm font-medium text-gray-600 hover:text-indigo-600"
+              >
+                {text}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center space-x-4">

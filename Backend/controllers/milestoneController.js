@@ -5,6 +5,15 @@ const University = require('../models/University');
 const Challenge = require('../models/Challenge');
 const User = require('../models/User');
 const createNotification = require('../utils/createNotification');
+const { uploadToCloudinary, deleteFromCloudinary } = require('../config/cloudinary');
+
+const MAX_EVIDENCE_PER_MILESTONE = 10;
+
+// Checks that the logged-in university owns the project. Returns true or false.
+const ownsProject = async (userId, project) => {
+  const university = await University.findOne({ user: userId });
+  return Boolean(university) && String(project.university) === String(university._id);
+};
 
 // @desc    Add milestone to project
 // @route   POST /api/projects/:id/milestones
@@ -23,8 +32,7 @@ const addMilestone = asyncHandler(async (req, res) => {
   }
 
   // Verify ownership
-  const university = await University.findOne({ user: req.user._id });
-  if (!university || String(project.university) !== String(university._id)) {
+  if (!(await ownsProject(req.user._id, project))) {
     return res.status(403).json({ success: false, message: 'Not authorized to add milestones to this project' });
   }
 
@@ -53,8 +61,7 @@ const getMilestones = asyncHandler(async (req, res) => {
 
   // Verify access
   if (req.user.role === 'university') {
-    const university = await University.findOne({ user: req.user._id });
-    if (!university || String(project.university) !== String(university._id)) {
+    if (!(await ownsProject(req.user._id, project))) {
       return res.status(403).json({ success: false, message: 'Not authorized to view milestones for this project' });
     }
   } else if (req.user.role === 'citizen') {
@@ -70,7 +77,7 @@ const getMilestones = asyncHandler(async (req, res) => {
 });
 
 // @desc    Update milestone
-// @route   PUT /api/milestones/:id
+// @route   PUT /api/projects/milestones/:id
 // @access  Private (university only)
 const updateMilestone = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -82,8 +89,7 @@ const updateMilestone = asyncHandler(async (req, res) => {
   }
 
   // Verify ownership via project
-  const university = await University.findOne({ user: req.user._id });
-  if (!university || String(milestone.project.university) !== String(university._id)) {
+  if (!(await ownsProject(req.user._id, milestone.project))) {
     return res.status(403).json({ success: false, message: 'Not authorized to update this milestone' });
   }
 
@@ -135,8 +141,124 @@ const updateMilestone = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, data: milestone });
 });
 
+// @desc    Upload evidence files for a milestone
+// @route   POST /api/projects/milestones/:id/evidence
+// @access  Private (university only)
+// Body: multipart/form-data, files in the field "images" (JPG, PNG, WEBP, PDF; 5 MB each; up to 5 files)
+const addEvidence = asyncHandler(async (req, res) => {
+  const files = req.files || [];
+  if (files.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please attach at least one file in the "images" field'
+    });
+  }
+
+  const milestone = await Milestone.findById(req.params.id).populate('project');
+  if (!milestone) {
+    return res.status(404).json({ success: false, message: 'Milestone not found' });
+  }
+
+  if (!(await ownsProject(req.user._id, milestone.project))) {
+    return res.status(403).json({ success: false, message: 'Not authorized to add evidence to this milestone' });
+  }
+
+  if (milestone.evidence.length + files.length > MAX_EVIDENCE_PER_MILESTONE) {
+    return res.status(400).json({
+      success: false,
+      message: `A milestone can hold at most ${MAX_EVIDENCE_PER_MILESTONE} evidence files`
+    });
+  }
+
+  // Upload every file; if any fails, remove the ones that did upload
+  const results = await Promise.allSettled(
+    files.map((file) => uploadToCloudinary(file, 'samadhansetu/milestones'))
+  );
+  const uploaded = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  const failed = results.find((r) => r.status === 'rejected');
+
+  const cleanup = () =>
+    Promise.all(
+      uploaded.map((item) =>
+        deleteFromCloudinary(
+          item.publicId || item.public_id,
+          item.resourceType || item.resource_type || 'image'
+        )
+      )
+    );
+
+  if (failed) {
+    await cleanup();
+    return res.status(502).json({
+      success: false,
+      message: `File upload failed: ${failed.reason?.message || 'unknown error'}`
+    });
+  }
+
+  const newEvidence = uploaded.map((item, index) => ({
+    name: files[index].originalname,
+    url: item.url || item.secure_url,
+    publicId: item.publicId || item.public_id,
+    resourceType: item.resourceType || item.resource_type || 'image'
+  }));
+
+  if (newEvidence.some((item) => !item.url)) {
+    await cleanup();
+    return res.status(500).json({ success: false, message: 'Upload finished but no file URL was returned' });
+  }
+
+  milestone.evidence.push(...newEvidence);
+
+  try {
+    await milestone.save();
+  } catch (err) {
+    await cleanup();
+    throw err;
+  }
+
+  res.status(201).json({
+    success: true,
+    data: { _id: milestone._id, evidence: milestone.evidence }
+  });
+});
+
+// @desc    Remove one evidence file from a milestone
+// @route   DELETE /api/projects/milestones/:id/evidence/:evidenceId
+// @access  Private (university only)
+const deleteEvidence = asyncHandler(async (req, res) => {
+  const { id, evidenceId } = req.params;
+
+  const milestone = await Milestone.findById(id).populate('project');
+  if (!milestone) {
+    return res.status(404).json({ success: false, message: 'Milestone not found' });
+  }
+
+  if (!(await ownsProject(req.user._id, milestone.project))) {
+    return res.status(403).json({ success: false, message: 'Not authorized to change this milestone' });
+  }
+
+  const item = milestone.evidence.id(evidenceId);
+  if (!item) {
+    return res.status(404).json({ success: false, message: 'Evidence file not found' });
+  }
+
+  const { publicId, resourceType } = item;
+  milestone.evidence.pull(evidenceId);
+  await milestone.save();
+
+  // Remove the file from Cloudinary only after the database change succeeded
+  if (publicId) {
+    await deleteFromCloudinary(publicId, resourceType || 'image');
+  }
+
+  res.status(200).json({
+    success: true,
+    data: { _id: milestone._id, evidence: milestone.evidence }
+  });
+});
+
 // @desc    Delete milestone
-// @route   DELETE /api/milestones/:id
+// @route   DELETE /api/projects/milestones/:id
 // @access  Private (university only)
 const deleteMilestone = asyncHandler(async (req, res) => {
   const { id } = req.params;
@@ -147,14 +269,27 @@ const deleteMilestone = asyncHandler(async (req, res) => {
   }
 
   // Verify ownership via project
-  const university = await University.findOne({ user: req.user._id });
-  if (!university || String(milestone.project.university) !== String(university._id)) {
+  if (!(await ownsProject(req.user._id, milestone.project))) {
     return res.status(403).json({ success: false, message: 'Not authorized to delete this milestone' });
   }
 
+  const files = milestone.evidence.filter((item) => item.publicId);
+
   await milestone.deleteOne();
+
+  // Clean up the uploaded files too
+  await Promise.all(
+    files.map((item) => deleteFromCloudinary(item.publicId, item.resourceType || 'image'))
+  );
 
   res.status(200).json({ success: true, message: 'Milestone deleted' });
 });
 
-module.exports = { addMilestone, getMilestones, updateMilestone, deleteMilestone };
+module.exports = {
+  addMilestone,
+  getMilestones,
+  updateMilestone,
+  addEvidence,
+  deleteEvidence,
+  deleteMilestone
+};

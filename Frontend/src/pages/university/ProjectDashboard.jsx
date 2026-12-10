@@ -15,10 +15,9 @@ const milestoneChip = {
 
 const label = (status) => String(status || '').replace(/_/g, ' ');
 
-// Evidence may be stored as plain links or as { url, name } objects
-const evidenceUrl = (ev) => (typeof ev === 'string' ? ev : ev?.url || '');
-const evidenceName = (ev, index) =>
-  typeof ev === 'string' ? `File ${index + 1}` : ev?.name || `File ${index + 1}`;
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB, same as the server
+const MAX_FILES_PER_UPLOAD = 5;
 
 const emptyMilestone = { title: '', description: '', dueDate: '', status: 'pending' };
 
@@ -31,6 +30,7 @@ const ProjectDashboard = () => {
   const [challenge, setChallenge] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingId, setUploadingId] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -153,7 +153,7 @@ const ProjectDashboard = () => {
   };
 
   const deleteMilestone = async (milestoneId) => {
-    if (!window.confirm('Delete this milestone?')) return;
+    if (!window.confirm('Delete this milestone and its evidence files?')) return;
     setError('');
     setSuccess('');
     try {
@@ -162,6 +162,60 @@ const ProjectDashboard = () => {
       await loadMilestones(project._id);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not delete the milestone');
+    }
+  };
+
+  // ---------- Evidence ----------
+  const uploadEvidence = async (milestoneId, fileList) => {
+    // Copy the files right away, because the input is reset after this call starts
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    setError('');
+    setSuccess('');
+
+    if (files.length > MAX_FILES_PER_UPLOAD) {
+      setError(`You can upload up to ${MAX_FILES_PER_UPLOAD} files at a time.`);
+      return;
+    }
+    const wrongType = files.find((f) => !ALLOWED_TYPES.includes(f.type));
+    if (wrongType) {
+      setError(`"${wrongType.name}" is not allowed. Use JPG, PNG, WEBP or PDF files.`);
+      return;
+    }
+    const tooBig = files.find((f) => f.size > MAX_FILE_SIZE);
+    if (tooBig) {
+      setError(`"${tooBig.name}" is larger than 5 MB.`);
+      return;
+    }
+
+    const body = new FormData();
+    files.forEach((file) => body.append('images', file));
+
+    setUploadingId(milestoneId);
+    try {
+      const res = await api.post(`/projects/milestones/${milestoneId}/evidence`, body);
+      const evidence = res.data.data.evidence;
+      setMilestones((prev) => prev.map((m) => (m._id === milestoneId ? { ...m, evidence } : m)));
+      setSuccess(files.length === 1 ? 'File uploaded.' : `${files.length} files uploaded.`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not upload the files');
+    } finally {
+      setUploadingId(null);
+    }
+  };
+
+  const removeEvidence = async (milestoneId, evidenceId) => {
+    if (!window.confirm('Remove this file?')) return;
+    setError('');
+    setSuccess('');
+    try {
+      const res = await api.delete(`/projects/milestones/${milestoneId}/evidence/${evidenceId}`);
+      const evidence = res.data.data.evidence;
+      setMilestones((prev) => prev.map((m) => (m._id === milestoneId ? { ...m, evidence } : m)));
+      setSuccess('File removed.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not remove the file');
     }
   };
 
@@ -312,62 +366,105 @@ const ProjectDashboard = () => {
           </div>
         ) : (
           <div className="ds-list" style={{ borderTop: '1px solid var(--ds-border)' }}>
-            {milestones.map((m) => (
-              <div key={m._id} className="ds-list__row" style={{ alignItems: 'flex-start' }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div>{m.title}</div>
-                  {m.description && (
-                    <div className="ds-caption ds-muted" style={{ marginTop: 2 }}>
-                      {m.description}
-                    </div>
-                  )}
-                  {m.dueDate && (
-                    <div className="ds-caption ds-muted" style={{ marginTop: 2 }}>
-                      Due {new Date(m.dueDate).toLocaleDateString()}
-                    </div>
-                  )}
-                  {m.evidence?.length > 0 && (
-                    <div className="ds-chips ds-mt-2">
-                      {m.evidence.map((ev, index) => {
-                        const url = evidenceUrl(ev);
-                        return url ? (
-                          <a
-                            key={index}
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="ds-chip"
-                            style={{ textDecoration: 'none' }}
-                          >
-                            {evidenceName(ev, index)}
-                          </a>
-                        ) : null;
-                      })}
-                    </div>
-                  )}
-                </div>
+            {milestones.map((m) => {
+              const uploading = uploadingId === m._id;
 
-                <div className="ds-chips" style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
-                  <span className={`ds-chip ds-capitalize ${milestoneChip[m.status] || ''}`}>
-                    {label(m.status)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openMilestone(m)}
-                    className="ds-btn ds-btn--ghost ds-btn--sm"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteMilestone(m._id)}
-                    className="ds-btn ds-btn--destructive ds-btn--sm"
-                  >
-                    Delete
-                  </button>
+              return (
+                <div key={m._id} className="ds-list__row" style={{ alignItems: 'flex-start' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div>{m.title}</div>
+                    {m.description && (
+                      <div className="ds-caption ds-muted" style={{ marginTop: 2 }}>
+                        {m.description}
+                      </div>
+                    )}
+                    {m.dueDate && (
+                      <div className="ds-caption ds-muted" style={{ marginTop: 2 }}>
+                        Due {new Date(m.dueDate).toLocaleDateString()}
+                      </div>
+                    )}
+
+                    {m.evidence?.length > 0 && (
+                      <div className="ds-chips ds-mt-2">
+                        {m.evidence.map((ev, index) => (
+                          <span key={ev._id || index} className="ds-chip">
+                            <a
+                              href={ev.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: 'inherit', textDecoration: 'none' }}
+                            >
+                              {ev.name || `File ${index + 1}`}
+                            </a>
+                            {ev._id && (
+                              <button
+                                type="button"
+                                onClick={() => removeEvidence(m._id, ev._id)}
+                                title="Remove file"
+                                aria-label={`Remove ${ev.name || 'file'}`}
+                                style={{
+                                  background: 'none',
+                                  border: 0,
+                                  cursor: 'pointer',
+                                  padding: '0 0 0 8px',
+                                  color: 'inherit',
+                                  fontSize: 14,
+                                  lineHeight: 1,
+                                }}
+                              >
+                                ×
+                              </button>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="ds-chips" style={{ alignItems: 'center', justifyContent: 'flex-end' }}>
+                    <span className={`ds-chip ds-capitalize ${milestoneChip[m.status] || ''}`}>
+                      {label(m.status)}
+                    </span>
+
+                    <label
+                      className="ds-btn ds-btn--secondary ds-btn--sm"
+                      style={{
+                        opacity: uploading ? 0.5 : 1,
+                        cursor: uploading ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {uploading ? 'Uploading...' : 'Add evidence'}
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        disabled={uploading}
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          uploadEvidence(m._id, e.target.files);
+                          e.target.value = ''; // lets the same file be chosen again
+                        }}
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => openMilestone(m)}
+                      className="ds-btn ds-btn--ghost ds-btn--sm"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteMilestone(m._id)}
+                      className="ds-btn ds-btn--destructive ds-btn--sm"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
