@@ -361,6 +361,28 @@ const assignUniversity = asyncHandler(async (req, res) => {
 
   await challenge.save();
 
+  // Stage 5 assignment notification: tell the university and the citizen
+  try {
+    const notifyModule = require('../utils/createNotification');
+    const notifyUser = notifyModule.createNotification || notifyModule;
+    await notifyUser(
+      uniUser._id,
+      'New Challenge Assigned',
+      `The admin assigned the challenge "${challenge.title}" to your university. Please accept or reject it.`,
+      'challenge',
+      challenge._id
+    );
+    await notifyUser(
+      challenge.submittedBy,
+      'University Assigned',
+      `${university.universityName} has been assigned to your challenge "${challenge.title}".`,
+      'challenge',
+      challenge._id
+    );
+  } catch (err) {
+    console.error('Assignment notification failed:', err.message);
+  }
+
   await challenge.populate([
     { path: 'submittedBy', select: 'name email' },
     { path: 'assignedUniversity', select: 'universityName expertise' },

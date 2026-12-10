@@ -5,6 +5,7 @@ const University = require('../models/University');
 const Challenge = require('../models/Challenge');
 const User = require('../models/User');
 const createNotification = require('../utils/createNotification');
+const { syncChallengeStatus } = require('../utils/syncChallengeStatus');
 const { getOptionalModel } = require('../utils/optionalModel');
 
 // @desc    Submit a proposal for a challenge (or resubmit after a rejection)
@@ -167,6 +168,17 @@ const reviewProposal = asyncHandler(async (req, res) => {
         progress: 0
       });
     }
+  }
+
+  // Stage 5: the challenge moves to in_progress once its proposal is approved
+  if (action === 'approve') {
+    await syncChallengeStatus(
+      proposal.challenge._id,
+      'in_progress',
+      'Proposal approved, project started',
+      req.user._id,
+      ['accepted']
+    );
   }
 
   // Notify university
