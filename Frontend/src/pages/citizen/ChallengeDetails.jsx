@@ -8,6 +8,10 @@ const ChallengeDetails = () => {
   const navigate = useNavigate();
 
   const [challenge, setChallenge] = useState(null);
+  const [project, setProject] = useState(null);
+  const [projectMilestones, setProjectMilestones] = useState([]);
+  const [projectLoading, setProjectLoading] = useState(false);
+  const [projectError, setProjectError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -27,6 +31,38 @@ const ChallengeDetails = () => {
 
     fetchChallenge();
   }, [id]);
+
+  useEffect(() => {
+    if (!challenge) return undefined;
+
+    let active = true;
+    const fetchProject = async () => {
+      setProjectLoading(true);
+      setProjectError('');
+      setProject(null);
+      setProjectMilestones([]);
+      try {
+        const projectResponse = await api.get(`/projects/challenge/${id}`);
+        const projectData = projectResponse.data.data;
+        if (!active) return;
+        setProject(projectData);
+
+        const milestonesResponse = await api.get(`/projects/${projectData._id}/milestones`);
+        if (active) setProjectMilestones(milestonesResponse.data.data || []);
+      } catch (err) {
+        if (active && err.response?.status !== 404) {
+          setProjectError(err.response?.data?.message || 'Unable to load project progress.');
+        }
+      } finally {
+        if (active) setProjectLoading(false);
+      }
+    };
+
+    fetchProject();
+    return () => {
+      active = false;
+    };
+  }, [challenge, id]);
 
   const formatStatus = (status) =>
     status.replace(/_/g, ' ').replace(/\b\w/g, (letter) =>
@@ -235,6 +271,92 @@ const ChallengeDetails = () => {
             </p>
           )}
         </section>
+
+        {projectLoading && (
+          <section className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500" role="status">
+            Loading project progress...
+          </section>
+        )}
+
+        {projectError && (
+          <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+            {projectError}
+          </section>
+        )}
+
+        {project && (
+          <section className="space-y-4 rounded-lg border border-indigo-100 bg-indigo-50/50 p-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">
+                  {project.title || 'Project progress'}
+                </h2>
+                <p className="text-sm text-gray-600">
+                  {project.university?.universityName || 'Assigned university'}
+                </p>
+              </div>
+              <span className="w-fit rounded-full bg-white px-3 py-1 text-xs font-semibold capitalize text-indigo-800">
+                {formatStatus(project.status || 'in_progress')}
+              </span>
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between text-xs text-gray-600">
+                <span>Project progress</span>
+                <span>{Math.max(0, Math.min(100, Number(project.progress) || 0))}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-white">
+                <div
+                  className="h-full rounded-full bg-indigo-600"
+                  style={{ width: `${Math.max(0, Math.min(100, Number(project.progress) || 0))}%` }}
+                />
+              </div>
+            </div>
+
+            {projectMilestones.length > 0 && (
+              <div>
+                <h3 className="font-semibold text-gray-800">Milestones</h3>
+                <ol className="mt-2 space-y-2">
+                  {projectMilestones.map((milestone) => (
+                    <li key={milestone._id} className="rounded-md bg-white p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium text-gray-800">{milestone.title}</span>
+                        <span className="text-xs capitalize text-gray-600">
+                          {formatStatus(milestone.status)}
+                        </span>
+                      </div>
+                      {milestone.description && (
+                        <p className="mt-1 whitespace-pre-line text-sm text-gray-600">{milestone.description}</p>
+                      )}
+                      {milestone.dueDate && (
+                        <p className="mt-1 text-xs text-gray-500">
+                          Due {new Date(milestone.dueDate).toLocaleDateString()}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {project.finalReport?.submittedAt && (
+              <div className="rounded-md bg-white p-4">
+                <h3 className="font-semibold text-gray-800">Final project report</h3>
+                <p className="mt-2 whitespace-pre-line text-sm text-gray-700">{project.finalReport.summary}</p>
+                {project.finalReport.fileUrl && (
+                  <a
+                    href={project.finalReport.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-block text-sm font-medium text-indigo-700 hover:underline"
+                  >
+                    View report evidence
+                  </a>
+                )}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

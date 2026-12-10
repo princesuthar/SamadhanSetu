@@ -1,20 +1,78 @@
 const asyncHandler = require('express-async-handler');
+const mongoose = require('mongoose');
 const Milestone = require('../models/Milestone');
 const Project = require('../models/Project');
 const University = require('../models/University');
 const Challenge = require('../models/Challenge');
-const User = require('../models/User');
-const createNotification = require('../utils/createNotification');
+const notifyProjectStakeholders = require('../utils/notifyProjectStakeholders');
+const { syncProjectProgress } = require('../services/projectProgressService');
+
+const isValidObjectId = (id) =>
+  typeof id === 'string' && /^[a-fA-F0-9]{24}$/.test(id) && mongoose.Types.ObjectId.isValid(id);
+
+function parseDueDate(value) {
+  if (value === undefined || value === null || value === '') return { date: null };
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? { error: true } : { date };
+}
+
+function isValidEvidence(evidence) {
+  return Array.isArray(evidence) && evidence.every((item) => {
+    if (!item || typeof item.url !== 'string' || !item.url.trim()) return false;
+    try {
+      const url = new URL(item.url);
+      return url.protocol === 'http:' || url.protocol === 'https:';
+    } catch (error) {
+      return false;
+    }
+  });
+}
+
+async function notifyMilestoneChange(milestone, project, title, changeDescription) {
+  const challenge = await Challenge.findById(project.challenge);
+  if (!challenge) return;
+
+  await notifyProjectStakeholders({
+    challenge,
+    citizenTitle: title,
+    citizenMessage: `Milestone "${milestone.title}" was ${changeDescription} for your challenge "${challenge.title}".`,
+    adminTitle: title,
+    adminMessage: `Milestone "${milestone.title}" was ${changeDescription} for project "${project.title}".`,
+    relatedId: milestone._id
+  });
+}
 
 // @desc    Add milestone to project
 // @route   POST /api/projects/:id/milestones
 // @access  Private (university only)
 const addMilestone = asyncHandler(async (req, res) => {
   const { id } = req.params; // project ID
-  const { title, description, dueDate } = req.body;
+  const { title, description, dueDate, evidence } = req.body;
 
-  if (!title) {
+  if (!isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid project ID' });
+  }
+  if (typeof title !== 'string' || !title.trim()) {
     return res.status(400).json({ success: false, message: 'Milestone title is required' });
+  }
+  if (title.trim().length > 150) {
+    return res.status(400).json({ success: false, message: 'Milestone title cannot exceed 150 characters' });
+  }
+  if (description !== undefined && typeof description !== 'string') {
+    return res.status(400).json({ success: false, message: 'Milestone description must be a string' });
+  }
+  if (description && description.length > 1000) {
+    return res.status(400).json({ success: false, message: 'Milestone description cannot exceed 1000 characters' });
+  }
+  const parsedDueDate = parseDueDate(dueDate);
+  if (parsedDueDate.error) {
+    return res.status(400).json({ success: false, message: 'Due date must be a valid date' });
+  }
+  if (evidence !== undefined && !isValidEvidence(evidence)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Evidence must be an array of entries with valid HTTP or HTTPS URLs'
+    });
   }
 
   const project = await Project.findById(id);
@@ -30,12 +88,14 @@ const addMilestone = asyncHandler(async (req, res) => {
 
   const milestone = await Milestone.create({
     project: id,
-    title,
+    title: title.trim(),
     description: description || '',
-    dueDate: dueDate ? new Date(dueDate) : null,
+    dueDate: parsedDueDate.date,
     status: 'pending',
-    evidence: []
+    evidence: evidence || []
   });
+  await syncProjectProgress(project);
+  await notifyMilestoneChange(milestone, project, 'Milestone Created', 'created');
 
   res.status(201).json({ success: true, data: milestone });
 });
@@ -45,6 +105,9 @@ const addMilestone = asyncHandler(async (req, res) => {
 // @access  Private (university, admin, citizen)
 const getMilestones = asyncHandler(async (req, res) => {
   const { id } = req.params; // project ID
+  if (!isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid project ID' });
+  }
 
   const project = await Project.findById(id);
   if (!project) {
@@ -76,9 +139,41 @@ const updateMilestone = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { title, description, dueDate, status, evidence } = req.body;
 
+  if (!isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid milestone ID' });
+  }
+  if (title !== undefined && (typeof title !== 'string' || !title.trim())) {
+    return res.status(400).json({ success: false, message: 'Milestone title cannot be empty' });
+  }
+  if (title && title.trim().length > 150) {
+    return res.status(400).json({ success: false, message: 'Milestone title cannot exceed 150 characters' });
+  }
+  if (description !== undefined && typeof description !== 'string') {
+    return res.status(400).json({ success: false, message: 'Milestone description must be a string' });
+  }
+  if (description && description.length > 1000) {
+    return res.status(400).json({ success: false, message: 'Milestone description cannot exceed 1000 characters' });
+  }
+  if (status !== undefined && !['pending', 'in_progress', 'completed'].includes(status)) {
+    return res.status(400).json({ success: false, message: 'Invalid status' });
+  }
+  const parsedDueDate = dueDate === undefined ? null : parseDueDate(dueDate);
+  if (parsedDueDate?.error) {
+    return res.status(400).json({ success: false, message: 'Due date must be a valid date' });
+  }
+  if (evidence !== undefined && !isValidEvidence(evidence)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Evidence must be an array of entries with valid HTTP or HTTPS URLs'
+    });
+  }
+
   const milestone = await Milestone.findById(id).populate('project');
   if (!milestone) {
     return res.status(404).json({ success: false, message: 'Milestone not found' });
+  }
+  if (!milestone.project) {
+    return res.status(404).json({ success: false, message: 'Milestone project not found' });
   }
 
   // Verify ownership via project
@@ -87,49 +182,54 @@ const updateMilestone = asyncHandler(async (req, res) => {
     return res.status(403).json({ success: false, message: 'Not authorized to update this milestone' });
   }
 
-  if (title) milestone.title = title;
+  const previousStatus = milestone.status;
+  const currentEvidence = (milestone.evidence || []).map((item) => [
+    String(item.name || '').trim(),
+    String(item.url || '').trim()
+  ]);
+  const requestedEvidence = evidence?.map((item) => [
+    String(item.name || '').trim(),
+    String(item.url || '').trim()
+  ]);
+  const statusChanged = status !== undefined && status !== previousStatus;
+  const hasChanges = (
+    (title !== undefined && milestone.title !== title.trim()) ||
+    (description !== undefined && (milestone.description || '') !== description) ||
+    (dueDate !== undefined &&
+      (milestone.dueDate ? new Date(milestone.dueDate).getTime() : null) !==
+        (parsedDueDate.date ? parsedDueDate.date.getTime() : null)) ||
+    statusChanged ||
+    (evidence !== undefined &&
+      JSON.stringify(currentEvidence) !== JSON.stringify(requestedEvidence))
+  );
+
+  if (title !== undefined) milestone.title = title.trim();
   if (description !== undefined) milestone.description = description;
-  if (dueDate) milestone.dueDate = new Date(dueDate);
-  if (status) {
-    if (!['pending', 'in_progress', 'completed'].includes(status)) {
-      return res.status(400).json({ success: false, message: 'Invalid status' });
-    }
-    milestone.status = status;
-  }
-  if (evidence) {
-    if (!Array.isArray(evidence)) {
-      return res.status(400).json({ success: false, message: 'Evidence must be an array' });
-    }
-    milestone.evidence = evidence;
-  }
+  if (dueDate !== undefined) milestone.dueDate = parsedDueDate.date;
+  if (status !== undefined) milestone.status = status;
+  if (evidence !== undefined) milestone.evidence = evidence;
 
   await milestone.save();
+  await syncProjectProgress(milestone.project);
 
-  // Notify admin and citizen if milestone completed
-  if (status === 'completed') {
-    const challenge = await Challenge.findById(milestone.project.challenge);
-    if (challenge) {
-      const admins = await User.find({ role: 'admin' }).select('_id');
-      await Promise.all(
-        admins.map((admin) =>
-          createNotification(
-            admin._id,
-            'Milestone Completed',
-            `Milestone "${milestone.title}" completed for project "${milestone.project.title}"`,
-            'challenge',
-            milestone._id
-          )
-        )
-      );
+  if (hasChanges) {
+    const notificationTitle = statusChanged
+      ? status === 'completed'
+        ? 'Milestone Completed'
+        : 'Milestone Status Updated'
+      : 'Milestone Updated';
+    const changeDescription = statusChanged
+      ? status === 'completed'
+        ? 'completed'
+        : `updated to ${status.replace('_', ' ')}`
+      : 'updated';
 
-      await createNotification(
-        challenge.submittedBy,
-        'Milestone Completed',
-        `Milestone "${milestone.title}" completed for your challenge "${challenge.title}"`,
-        'challenge',
-        milestone._id
-      );
-    }
+    await notifyMilestoneChange(
+      milestone,
+      milestone.project,
+      notificationTitle,
+      changeDescription
+    );
   }
 
   res.status(200).json({ success: true, data: milestone });
@@ -141,9 +241,16 @@ const updateMilestone = asyncHandler(async (req, res) => {
 const deleteMilestone = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
+  if (!isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid milestone ID' });
+  }
+
   const milestone = await Milestone.findById(id).populate('project');
   if (!milestone) {
     return res.status(404).json({ success: false, message: 'Milestone not found' });
+  }
+  if (!milestone.project) {
+    return res.status(404).json({ success: false, message: 'Milestone project not found' });
   }
 
   // Verify ownership via project
@@ -153,6 +260,8 @@ const deleteMilestone = asyncHandler(async (req, res) => {
   }
 
   await milestone.deleteOne();
+  await syncProjectProgress(milestone.project);
+  await notifyMilestoneChange(milestone, milestone.project, 'Milestone Removed', 'removed');
 
   res.status(200).json({ success: true, message: 'Milestone deleted' });
 });

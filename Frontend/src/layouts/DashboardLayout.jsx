@@ -11,6 +11,8 @@ import {
   AlertTriangle,
   GraduationCap,
   Sparkles,
+  ClipboardList,
+  FileCheck2,
   X
 } from 'lucide-react';
 import Navbar from '../components/navbar/Navbar';
@@ -26,6 +28,8 @@ const NAV_ITEMS = {
     { to: '/dashboard/university', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/university/profile', label: 'University Profile', icon: GraduationCap },
     { to: '/university/expertise', label: 'Expertise', icon: Sparkles },
+    { to: '/university/assigned-challenges', label: 'Assigned Challenges', icon: ClipboardList },
+    { to: '/university/projects', label: 'My Projects', icon: FolderKanban },
     { to: '/university/collaborations', label: 'Collaborations', icon: Handshake }
   ],
   industry: [
@@ -38,6 +42,8 @@ const NAV_ITEMS = {
     { to: '/dashboard/admin', label: 'Overview & Analytics', icon: BarChart3 },
     { to: '/admin/users', label: 'Manage Users', icon: Users },
     { to: '/admin/challenges', label: 'Review Challenges', icon: AlertTriangle },
+    { to: '/admin/proposals', label: 'Review Proposals', icon: FileCheck2 },
+    { to: '/admin/projects', label: 'Projects', icon: FolderKanban },
     { to: '/admin/collaborations', label: 'Collaborations', icon: Handshake },
     { to: '/admin/impact', label: 'Social Impact', icon: Award }
   ]
@@ -56,6 +62,7 @@ const DashboardLayout = ({ role, children }) => {
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#0A0A0A]">
       <Navbar
+        key={user?.id || 'anonymous'}
         role={effectiveRole}
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
       />

@@ -3,6 +3,7 @@ const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
 const {
   getProjectByChallenge,
+  getMyProjects,
   updateProgress,
   submitFinalReport,
   getAllProjects
@@ -15,6 +16,7 @@ router.use(protect);
 
 // GET /api/projects/challenge/:challengeId - get project for a challenge
 router.get('/challenge/:challengeId', authorize('university', 'admin', 'citizen'), getProjectByChallenge);
+router.get('/mine', authorize('university'), getMyProjects);
 
 // PUT /api/projects/:id/progress - university updates progress
 router.put('/:id/progress', authorize('university'), updateProgress);
@@ -33,10 +35,10 @@ router.post('/:id/milestones', authorize('university'), addMilestone);
 router.get('/:id/milestones', authorize('university', 'admin', 'citizen'), getMilestones);
 
 // Milestone individual routes
-// PUT /api/milestones/:id - update milestone
+// PUT /api/projects/milestones/:id - update milestone
 router.put('/milestones/:id', authorize('university'), updateMilestone);
 
-// DELETE /api/milestones/:id - delete milestone
+// DELETE /api/projects/milestones/:id - delete milestone
 router.delete('/milestones/:id', authorize('university'), deleteMilestone);
 
 module.exports = router;

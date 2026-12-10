@@ -6,6 +6,47 @@ const Challenge = require('../models/Challenge');
 const createNotification = require('../utils/createNotification');
 const { rankUniversities } = require('../services/matchingService');
 
+// @desc    Get challenges assigned to the logged-in university
+// @route   GET /api/universities/assigned
+// @access  Private (university only)
+const getAssignedChallenges = asyncHandler(async (req, res) => {
+  const university = await University.findOne({ user: req.user._id }).select('_id');
+
+  if (!university) {
+    return res.status(404).json({
+      success: false,
+      message: 'University profile not found'
+    });
+  }
+
+  const challenges = await Challenge.find({
+    $or: [
+      {
+        assignedUniversity: university._id
+      },
+      {
+        status: 'rejected',
+        $expr: {
+          $eq: [
+            { $arrayElemAt: ['$statusHistory.changedBy', -1] },
+            req.user._id
+          ]
+        }
+      }
+    ]
+  })
+    .select(
+      'title category description state district villageOrCity location priority requiredExpertise status createdAt updatedAt'
+    )
+    .sort({ updatedAt: -1 });
+
+  res.status(200).json({
+    success: true,
+    count: challenges.length,
+    data: challenges
+  });
+});
+
 // @desc    Get university recommendations for a challenge
 // @route   GET /api/universities/matches/:id
 // @access  Private (Admin only)
@@ -194,4 +235,8 @@ const acceptChallenge = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, data: challenge });
 });
 
-module.exports = { getUniversityMatches, acceptChallenge };
+module.exports = {
+  getAssignedChallenges,
+  getUniversityMatches,
+  acceptChallenge
+};
