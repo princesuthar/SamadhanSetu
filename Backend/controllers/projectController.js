@@ -4,6 +4,7 @@ const University = require('../models/University');
 const Challenge = require('../models/Challenge');
 const User = require('../models/User');
 const createNotification = require('../utils/createNotification');
+const { syncChallengeStatus } = require('../utils/syncChallengeStatus');
 const { uploadToCloudinary, deleteFromCloudinary } = require('../config/cloudinary');
 
 // @desc    Get project by challenge ID
@@ -181,6 +182,15 @@ const submitFinalReport = asyncHandler(async (req, res) => {
     }
     throw err;
   }
+
+  // Stage 5: the challenge is completed once the final report is in
+  await syncChallengeStatus(
+    project.challenge,
+    'completed',
+    'Final report submitted, project completed',
+    req.user._id,
+    ['accepted', 'in_progress']
+  );
 
   // Notify admin and citizen
   const challenge = await Challenge.findById(project.challenge);
