@@ -1,154 +1,169 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, UserPlus, UserMinus, Save, X, Edit, Trash2, Loader2 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import api from '../../services/api';
+
+const emptyMember = { name: '', email: '', department: '' };
+
+const toForm = (team) => ({
+  teamName: team?.teamName || '',
+  members: team?.members?.length
+    ? team.members.map((m) => ({
+        name: m.name || '',
+        email: m.email || '',
+        department: m.department || '',
+      }))
+    : [{ ...emptyMember }],
+  facultyMentor: {
+    name: team?.facultyMentor?.name || '',
+    email: team?.facultyMentor?.email || '',
+    department: team?.facultyMentor?.department || '',
+  },
+});
 
 const TeamManagement = () => {
   const { challengeId } = useParams();
-  const navigate = useNavigate();
-  const { user } = useAuth();
 
   const [team, setTeam] = useState(null);
+  const [form, setForm] = useState(toForm(null));
+  const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [editMode, setEditMode] = useState(false);
-
-  const [formData, setFormData] = useState({
-    teamName: '',
-    members: [{ name: '', email: '', department: '' }],
-    facultyMentor: { name: '', email: '', department: '' }
-  });
 
   useEffect(() => {
-    loadTeam();
+    let cancelled = false;
+
+    const load = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await api.get(`/teams/challenge/${challengeId}`);
+        if (cancelled) return;
+        setTeam(res.data.data);
+        setForm(toForm(res.data.data));
+        setEditing(false);
+      } catch (err) {
+        if (cancelled) return;
+        if (err.response?.status === 404) {
+          // No team yet: show the create form
+          setTeam(null);
+          setForm(toForm(null));
+          setEditing(true);
+        } else {
+          setError(err.response?.data?.message || 'Could not load the team');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, [challengeId]);
 
-  const loadTeam = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get(`/teams/challenge/${challengeId}`);
-      if (res.data.success) {
-        setTeam(res.data.data);
-        setFormData({
-          teamName: res.data.data.teamName || '',
-          members: res.data.data.members?.length ? res.data.data.members : [{ name: '', email: '', department: '' }],
-          facultyMentor: res.data.data.facultyMentor || { name: '', email: '', department: '' }
-        });
-        setEditMode(true);
-      } else {
-        setEditMode(false);
-      }
-    } catch (err) {
-      if (err.response?.status === 404) {
-        setEditMode(false);
-        setTeam(null);
-      } else {
-        setError(err.response?.data?.message || 'Failed to load team');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleChange = (field, value) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-  };
-
-  const handleMemberChange = (index, field, value) => {
-    const newMembers = [...formData.members];
-    newMembers[index] = { ...newMembers[index], [field]: value };
-    setFormData(prev => ({ ...prev, members: newMembers }));
+  const setMember = (index, field, value) => {
+    setForm((prev) => ({
+      ...prev,
+      members: prev.members.map((m, i) => (i === index ? { ...m, [field]: value } : m)),
+    }));
   };
 
   const addMember = () => {
-    setFormData(prev => ({ ...prev, members: [...prev.members, { name: '', email: '', department: '' }] }));
+    setForm((prev) => ({ ...prev, members: [...prev.members, { ...emptyMember }] }));
   };
 
   const removeMember = (index) => {
-    if (formData.members.length <= 1) return;
-    const newMembers = formData.members.filter((_, i) => i !== index);
-    setFormData(prev => ({ ...prev, members: newMembers }));
+    setForm((prev) => ({ ...prev, members: prev.members.filter((_, i) => i !== index) }));
+  };
+
+  const setMentor = (field, value) => {
+    setForm((prev) => ({ ...prev, facultyMentor: { ...prev.facultyMentor, [field]: value } }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
+
+    if (!form.teamName.trim()) {
+      setError('Team name is required.');
+      return;
+    }
+    if (form.members.some((m) => !m.name.trim() || !m.email.trim())) {
+      setError('Every member needs a name and an email.');
+      return;
+    }
+    if (!form.facultyMentor.name.trim() || !form.facultyMentor.email.trim()) {
+      setError('The faculty mentor needs a name and an email.');
+      return;
+    }
+
+    const payload = {
+      challengeId,
+      teamName: form.teamName.trim(),
+      members: form.members.map((m) => ({
+        name: m.name.trim(),
+        email: m.email.trim(),
+        department: m.department.trim(),
+      })),
+      facultyMentor: {
+        name: form.facultyMentor.name.trim(),
+        email: form.facultyMentor.email.trim(),
+        department: form.facultyMentor.department.trim(),
+      },
+    };
+
     setSaving(true);
-
-    // Validation
-    if (!formData.teamName.trim()) {
-      setError('Team name is required');
-      setSaving(false);
-      return;
-    }
-    if (formData.members.some(m => !m.name.trim() || !m.email.trim())) {
-      setError('All members must have name and email');
-      setSaving(false);
-      return;
-    }
-    if (!formData.facultyMentor.name.trim() || !formData.facultyMentor.email.trim()) {
-      setError('Faculty mentor name and email are required');
-      setSaving(false);
-      return;
-    }
-
     try {
-      const payload = {
-        challengeId,
-        teamName: formData.teamName.trim(),
-        members: formData.members.map(m => ({
-          name: m.name.trim(),
-          email: m.email.trim(),
-          department: m.department.trim()
-        })),
-        facultyMentor: {
-          name: formData.facultyMentor.name.trim(),
-          email: formData.facultyMentor.email.trim(),
-          department: formData.facultyMentor.department.trim()
-        }
-      };
+      const res = team
+        ? await api.put(`/teams/${team._id}`, payload)
+        : await api.post('/teams', payload);
 
-      let res;
-      if (editMode && team) {
-        res = await api.put(`/teams/${team._id}`, payload);
-      } else {
-        res = await api.post('/teams', payload);
-      }
-
-      if (res.data.success) {
-        setSuccess(editMode ? 'Team updated successfully' : 'Team created successfully');
-        setTeam(res.data.data);
-        setEditMode(true);
-        setFormData({
-          teamName: res.data.data.teamName,
-          members: res.data.data.members,
-          facultyMentor: res.data.data.facultyMentor
-        });
-      }
+      setSuccess(team ? 'Team updated.' : 'Team created.');
+      setTeam(res.data.data);
+      setForm(toForm(res.data.data));
+      setEditing(false);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save team');
+      setError(err.response?.data?.message || 'Could not save the team');
     } finally {
       setSaving(false);
     }
   };
 
+  const cancelEdit = () => {
+    setForm(toForm(team));
+    setError('');
+    setEditing(false);
+  };
+
   if (loading) {
+    return <div className="ds-container ds-muted">Loading team...</div>;
+  }
+
+  // The team could not be loaded and this is not the create form
+  if (!team && !editing) {
     return (
-      <div className="ds-container ds-muted">
-        <Loader2 className="w-8 h-8 animate-spin mx-auto" />
-        <p className="text-center mt-4">Loading team...</p>
+      <div className="ds-container ds-container--narrow">
+        <div className="ds-alert ds-alert--error ds-mb-16" role="alert">
+          {error || 'Could not load the team'}
+        </div>
+        <Link to="/university/challenges" className="ds-link">
+          Back to challenges
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="ds-container">
+    <div className="ds-container ds-container--narrow">
       <div className="ds-row ds-mb-24">
         <h1 className="ds-title">Team Management</h1>
+        <Link to="/university/challenges" className="ds-link">
+          Back to challenges
+        </Link>
       </div>
 
       {error && (
@@ -156,356 +171,186 @@ const TeamManagement = () => {
           {error}
         </div>
       )}
+      {success && <div className="ds-alert ds-alert--success ds-mb-16">{success}</div>}
 
-      {success && (
-        <div className="ds-alert ds-alert--success ds-mb-16" role="alert">
-          {success}
-        </div>
-      )}
-
-      {!team && !editMode ? (
-        <div className="ds-card ds-card__body">
-          <h2 className="ds-subtitle ds-mb-8">Create Your Team</h2>
-          <p className="ds-muted ds-mb-16">
-            Form a student team and assign a faculty mentor to work on this challenge.
-          </p>
-          <form onSubmit={handleSubmit} className="ds-form">
-            <div>
-              <label htmlFor="teamName" className="ds-label">Team Name</label>
-              <input
-                id="teamName"
-                type="text"
-                className="ds-input"
-                value={formData.teamName}
-                onChange={(e) => handleChange('teamName', e.target.value)}
-                placeholder="e.g., Water Solutions Team"
-                required
-              />
-            </div>
-
-            <h3 className="ds-overline ds-mb-8 ds-mt-16">Student Members</h3>
-            {formData.members.map((member, index) => (
-              <div key={index} className="ds-card ds-mb-12 ds-card__body">
-                <div className="ds-row ds-mb-12">
-                  <h4 className="ds-small">Member {index + 1}</h4>
-                  {formData.members.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeMember(index)}
-                      className="ds-btn ds-btn--ghost ds-btn--sm"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      Remove
-                    </button>
-                  )}
-                </div>
-                <div className="ds-grid ds-grid--2 ds-mb-8">
-                  <div>
-                    <label className="ds-label">Name</label>
-                    <input
-                      type="text"
-                      className="ds-input"
-                      value={member.name}
-                      onChange={(e) => handleMemberChange(index, 'name', e.target.value)}
-                      placeholder="Student name"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="ds-label">Email</label>
-                    <input
-                      type="email"
-                      className="ds-input"
-                      value={member.email}
-                      onChange={(e) => handleMemberChange(index, 'email', e.target.value)}
-                      placeholder="student@university.edu"
-                      required
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="ds-label">Department</label>
-                  <input
-                    type="text"
-                    className="ds-input"
-                    value={member.department}
-                    onChange={(e) => handleMemberChange(index, 'department', e.target.value)}
-                    placeholder="e.g., Civil Engineering"
-                  />
-                </div>
-              </div>
-            ))}
-
-            <button
-              type="button"
-              onClick={addMember}
-              className="ds-btn ds-btn--secondary ds-btn--sm ds-mb-16"
-            >
-              <UserPlus className="w-4 h-4" />
-              Add Member
-            </button>
-
-            <h3 className="ds-overline ds-mb-8 ds-mt-16">Faculty Mentor</h3>
-            <div className="ds-grid ds-grid--2 ds-mb-8">
-              <div>
-                <label className="ds-label">Name</label>
-                <input
-                  type="text"
-                  className="ds-input"
-                  value={formData.facultyMentor.name}
-                  onChange={(e) => handleChange('facultyMentor', { ...formData.facultyMentor, name: e.target.value })}
-                  placeholder="Dr. Jane Smith"
-                  required
-                />
-              </div>
-              <div>
-                <label className="ds-label">Email</label>
-                <input
-                  type="email"
-                  className="ds-input"
-                  value={formData.facultyMentor.email}
-                  onChange={(e) => handleChange('facultyMentor', { ...formData.facultyMentor, email: e.target.value })}
-                  placeholder="jane.smith@university.edu"
-                  required
-                />
-              </div>
-            </div>
-            <div>
-              <label className="ds-label">Department</label>
-              <input
-                type="text"
-                className="ds-input"
-                value={formData.facultyMentor.department}
-                onChange={(e) => handleChange('facultyMentor', { ...formData.facultyMentor, department: e.target.value })}
-                placeholder="e.g., Civil Engineering"
-              />
-            </div>
-
-            <div className="ds-mt-24">
-              <button
-                type="submit"
-                disabled={saving}
-                className="ds-btn ds-btn--primary"
-              >
-                {saving ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-4 h-4" />
-                    {editMode ? 'Update Team' : 'Create Team'}
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : (
-        <div className="ds-card ds-card__body">
-          <div className="ds-row ds-mb-16">
-            <h2 className="ds-subtitle">{formData.teamName}</h2>
-            <div className="flex gap-3">
-              {!editMode && (
-                <button
-                  onClick={() => setEditMode(true)}
-                  className="ds-btn ds-btn--secondary ds-btn--sm"
-                >
-                  <Edit className="w-4 h-4" />
-                  Edit
-                </button>
-              )}
-              {editMode && (
-                <>
-                  <button
-                    onSubmit={handleSubmit}
-                    disabled={saving}
-                    className="ds-btn ds-btn--primary ds-btn--sm"
-                  >
-                    {saving ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        Saving...
-                      </>
-                    ) : (
-                      <>
-                        <Save className="w-4 h-4" />
-                        Save Changes
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditMode(false);
-                      setFormData({
-                        teamName: team.teamName,
-                        members: team.members,
-                        facultyMentor: team.facultyMentor
-                      });
-                    }}
-                    className="ds-btn ds-btn--ghost ds-btn--sm"
-                  >
-                    <X className="w-4 h-4" />
-                    Cancel
-                  </button>
-                </>
-              )}
-            </div>
+      {editing ? (
+        <form onSubmit={handleSubmit} className="ds-card ds-card__body ds-form">
+          <div>
+            <h2 className="ds-subtitle ds-mb-8">{team ? 'Edit your team' : 'Create your team'}</h2>
+            {!team && (
+              <p className="ds-small ds-muted" style={{ margin: 0 }}>
+                Form a student team and name a faculty mentor for this challenge.
+              </p>
+            )}
           </div>
 
-          {editMode ? (
-            <form onSubmit={handleSubmit} className="ds-form">
-              <div>
-                <label htmlFor="teamName" className="ds-label">Team Name</label>
-                <input
-                  id="teamName"
-                  type="text"
-                  className="ds-input"
-                  value={formData.teamName}
-                  onChange={(e) => handleChange('teamName', e.target.value)}
-                  required
-                />
-              </div>
+          <div>
+            <label htmlFor="teamName" className="ds-label">
+              Team name *
+            </label>
+            <input
+              id="teamName"
+              type="text"
+              maxLength={100}
+              className="ds-input"
+              value={form.teamName}
+              onChange={(e) => setForm({ ...form, teamName: e.target.value })}
+              placeholder="For example: Water Solutions Team"
+            />
+          </div>
 
-              <h3 className="ds-overline ds-mb-8 ds-mt-16">Student Members</h3>
-              {formData.members.map((member, index) => (
-                <div key={index} className="ds-card ds-mb-12 ds-card__body">
-                  <div className="ds-row ds-mb-12">
-                    <h4 className="ds-small">Member {index + 1}</h4>
-                    {formData.members.length > 1 && (
+          <div>
+            <div className="ds-row ds-mb-8">
+              <p className="ds-overline">Student members</p>
+              <button type="button" onClick={addMember} className="ds-btn ds-btn--ghost ds-btn--sm">
+                + Add member
+              </button>
+            </div>
+
+            <div className="ds-form">
+              {form.members.map((member, index) => (
+                <div key={index} className="ds-card ds-card__body">
+                  <div className="ds-row ds-mb-8">
+                    <span className="ds-small">Member {index + 1}</span>
+                    {form.members.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removeMember(index)}
-                        className="ds-btn ds-btn--ghost ds-btn--sm"
+                        className="ds-btn ds-btn--destructive ds-btn--sm"
                       >
-                        <Trash2 className="w-4 h-4" />
                         Remove
                       </button>
                     )}
                   </div>
-                  <div className="ds-grid ds-grid--2 ds-mb-8">
+                  <div className="ds-grid ds-grid--3">
                     <div>
-                      <label className="ds-label">Name</label>
+                      <label className="ds-label">Name *</label>
                       <input
                         type="text"
                         className="ds-input"
                         value={member.name}
-                        onChange={(e) => handleMemberChange(index, 'name', e.target.value)}
-                        required
+                        onChange={(e) => setMember(index, 'name', e.target.value)}
                       />
                     </div>
                     <div>
-                      <label className="ds-label">Email</label>
+                      <label className="ds-label">Email *</label>
                       <input
                         type="email"
                         className="ds-input"
                         value={member.email}
-                        onChange={(e) => handleMemberChange(index, 'email', e.target.value)}
-                        required
+                        onChange={(e) => setMember(index, 'email', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="ds-label">Department</label>
+                      <input
+                        type="text"
+                        className="ds-input"
+                        value={member.department}
+                        onChange={(e) => setMember(index, 'department', e.target.value)}
                       />
                     </div>
                   </div>
-                  <div>
-                    <label className="ds-label">Department</label>
-                    <input
-                      type="text"
-                      className="ds-input"
-                      value={member.department}
-                      onChange={(e) => handleMemberChange(index, 'department', e.target.value)}
-                    />
-                  </div>
                 </div>
               ))}
+            </div>
+          </div>
 
-              <button
-                type="button"
-                onClick={addMember}
-                className="ds-btn ds-btn--secondary ds-btn--sm ds-mb-16"
-              >
-                <UserPlus className="w-4 h-4" />
-                Add Member
-              </button>
-
-              <h3 className="ds-overline ds-mb-8 ds-mt-16">Faculty Mentor</h3>
-              <div className="ds-grid ds-grid--2 ds-mb-8">
-                <div>
-                  <label className="ds-label">Name</label>
-                  <input
-                    type="text"
-                    className="ds-input"
-                    value={formData.facultyMentor.name}
-                    onChange={(e) => handleChange('facultyMentor', { ...formData.facultyMentor, name: e.target.value })}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="ds-label">Email</label>
-                  <input
-                    type="email"
-                    className="ds-input"
-                    value={formData.facultyMentor.email}
-                    onChange={(e) => handleChange('facultyMentor', { ...formData.facultyMentor, email: e.target.value })}
-                    required
-                  />
-                </div>
+          <div>
+            <p className="ds-overline ds-mb-8">Faculty mentor</p>
+            <div className="ds-grid ds-grid--3">
+              <div>
+                <label className="ds-label">Name *</label>
+                <input
+                  type="text"
+                  className="ds-input"
+                  value={form.facultyMentor.name}
+                  onChange={(e) => setMentor('name', e.target.value)}
+                  placeholder="Dr. Jane Smith"
+                />
+              </div>
+              <div>
+                <label className="ds-label">Email *</label>
+                <input
+                  type="email"
+                  className="ds-input"
+                  value={form.facultyMentor.email}
+                  onChange={(e) => setMentor('email', e.target.value)}
+                />
               </div>
               <div>
                 <label className="ds-label">Department</label>
                 <input
                   type="text"
                   className="ds-input"
-                  value={formData.facultyMentor.department}
-                  onChange={(e) => handleChange('facultyMentor', { ...formData.facultyMentor, department: e.target.value })}
+                  value={form.facultyMentor.department}
+                  onChange={(e) => setMentor('department', e.target.value)}
                 />
               </div>
-
-              <div className="ds-mt-24">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="ds-btn ds-btn--primary"
-                >
-                  {saving ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4" />
-                      Save Changes
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div>
-              <div className="ds-mb-16">
-                <h3 className="ds-overline ds-mb-8">Student Members</h3>
-                <div className="ds-grid ds-grid--2 ds-gap-4">
-                  {team.members?.map((member, index) => (
-                    <div key={index} className="ds-card ds-card__body">
-                      <p className="ds-small font-medium">{member.name}</p>
-                      <p className="ds-small ds-muted">{member.email}</p>
-                      {member.department && <p className="ds-caption ds-muted">{member.department}</p>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="ds-overline ds-mb-8">Faculty Mentor</h3>
-                <div className="ds-card ds-card__body">
-                  <p className="ds-small font-medium">{team.facultyMentor?.name}</p>
-                  <p className="ds-small ds-muted">{team.facultyMentor?.email}</p>
-                  {team.facultyMentor?.department && <p className="ds-caption ds-muted">{team.facultyMentor.department}</p>}
-                </div>
-              </div>
             </div>
-          )}
+          </div>
+
+          <div className="ds-chips">
+            <button type="submit" disabled={saving} className="ds-btn ds-btn--primary">
+              {saving ? 'Saving...' : team ? 'Save changes' : 'Create team'}
+            </button>
+            {team && (
+              <button
+                type="button"
+                onClick={cancelEdit}
+                disabled={saving}
+                className="ds-btn ds-btn--ghost"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      ) : (
+        <div className="ds-card">
+          <div className="ds-card__body">
+            <div className="ds-row ds-mb-8">
+              <h2 className="ds-subtitle">{team.teamName}</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccess('');
+                  setEditing(true);
+                }}
+                className="ds-btn ds-btn--secondary ds-btn--sm"
+              >
+                Edit team
+              </button>
+            </div>
+            <p className="ds-overline ds-mb-8">Student members</p>
+          </div>
+
+          <div className="ds-list" style={{ borderTop: '1px solid var(--ds-border)' }}>
+            {team.members.map((m, index) => (
+              <div key={m._id || index} className="ds-list__row">
+                <div>
+                  <div>{m.name}</div>
+                  <div className="ds-caption ds-muted">{m.email}</div>
+                </div>
+                {m.department && <span className="ds-chip">{m.department}</span>}
+              </div>
+            ))}
+          </div>
+
+          <div className="ds-card__body" style={{ borderTop: '1px solid var(--ds-border)' }}>
+            <p className="ds-overline ds-mb-8">Faculty mentor</p>
+            <div>{team.facultyMentor?.name}</div>
+            <div className="ds-caption ds-muted">{team.facultyMentor?.email}</div>
+            {team.facultyMentor?.department && (
+              <div className="ds-caption ds-muted">{team.facultyMentor.department}</div>
+            )}
+          </div>
+
+          <div className="ds-card__footer">
+            <Link to={`/university/proposal/${challengeId}`} className="ds-btn ds-btn--primary">
+              Continue to proposal
+            </Link>
+          </div>
         </div>
       )}
     </div>

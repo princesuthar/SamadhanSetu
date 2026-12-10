@@ -1,318 +1,306 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Save, Loader2, ArrowLeft, FileText, Clock, DollarSign, Layers } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import api from '../../services/api';
+
+const statusChip = {
+  submitted: 'ds-chip--warning',
+  approved: 'ds-chip--success',
+  rejected: 'ds-chip--error',
+};
+
+const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
+
+const emptyForm = { solutionDescription: '', technologies: '', budget: '', timeline: '' };
 
 const ProposalSubmission = () => {
   const { challengeId } = useParams();
-  const navigate = useNavigate();
-  const { user } = useAuth();
 
-  const [proposal, setProposal] = useState(null);
   const [challenge, setChallenge] = useState(null);
   const [team, setTeam] = useState(null);
+  const [proposal, setProposal] = useState(null);
+  const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [editMode, setEditMode] = useState(false);
 
-  const [formData, setFormData] = useState({
-    solutionDescription: '',
-    technologies: '',
-    budget: '',
-    timeline: ''
-  });
+  const fillForm = (p) =>
+    setForm({
+      solutionDescription: p.solutionDescription || '',
+      technologies: (p.technologies || []).join(', '),
+      budget: p.budget ? String(p.budget) : '',
+      timeline: p.timeline || '',
+    });
 
   useEffect(() => {
-    loadData();
-  }, [challengeId]);
+    let cancelled = false;
 
-  const loadData = async () => {
-    try {
+    const load = async () => {
       setLoading(true);
+      setError('');
+
       const [challengeRes, teamRes, proposalRes] = await Promise.allSettled([
         api.get(`/universities/challenges/${challengeId}`),
         api.get(`/teams/challenge/${challengeId}`),
-        api.get(`/proposals/challenge/${challengeId}`)
+        api.get(`/proposals/challenge/${challengeId}`),
       ]);
+      if (cancelled) return;
 
-      if (challengeRes.status === 'fulfilled' && challengeRes.value.data.success) {
-        setChallenge(challengeRes.value.data.data);
+      if (challengeRes.status === 'fulfilled') setChallenge(challengeRes.value.data.data);
+      if (teamRes.status === 'fulfilled') setTeam(teamRes.value.data.data);
+      if (proposalRes.status === 'fulfilled') {
+        const p = proposalRes.value.data.data;
+        setProposal(p);
+        // A rejected proposal can be edited and sent again
+        if (p.status === 'rejected') fillForm(p);
       }
-      if (teamRes.status === 'fulfilled' && teamRes.value.data.success) {
-        setTeam(teamRes.value.data.data);
-      }
-      if (proposalRes.status === 'fulfilled' && proposalRes.value.data.success) {
-        setProposal(proposalRes.value.data.data);
-        setFormData({
-          solutionDescription: proposalRes.value.data.data.solutionDescription || '',
-          technologies: proposalRes.value.data.data.technologies?.join(', ') || '',
-          budget: proposalRes.value.data.data.budget || '',
-          timeline: proposalRes.value.data.data.timeline || ''
-        });
-        setEditMode(true);
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load data');
-    } finally {
+
       setLoading(false);
-    }
-  };
+    };
 
-  const handleChange = (field, value) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-  };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [challengeId]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
-    setSaving(true);
 
-    if (!formData.solutionDescription.trim()) {
-      setError('Solution description is required');
-      setSaving(false);
+    if (!form.solutionDescription.trim()) {
+      setError('Please describe your solution.');
       return;
     }
 
+    const wasRejected = proposal?.status === 'rejected';
+
+    setSaving(true);
     try {
-      const payload = {
+      const res = await api.post('/proposals', {
         challengeId,
-        solutionDescription: formData.solutionDescription.trim(),
-        technologies: formData.technologies
-          ? formData.technologies.split(',').map(t => t.trim()).filter(Boolean)
-          : [],
-        budget: formData.budget ? Number(formData.budget) : 0,
-        timeline: formData.timeline.trim()
-      };
-
-      let res;
-      if (editMode && proposal) {
-        // Note: Proposal update not implemented in backend yet, but we'll call create
-        // In practice, you might want to add a PUT endpoint
-        res = await api.post('/proposals', payload);
-      } else {
-        res = await api.post('/proposals', payload);
-      }
-
-      if (res.data.success) {
-        setSuccess('Proposal submitted successfully');
-        setProposal(res.data.data);
-        setEditMode(true);
-      }
+        solutionDescription: form.solutionDescription.trim(),
+        technologies: form.technologies
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+        budget: form.budget ? Number(form.budget) : 0,
+        timeline: form.timeline.trim(),
+      });
+      setProposal(res.data.data);
+      setSuccess(
+        wasRejected
+          ? 'Proposal resubmitted. The admin will review it again.'
+          : 'Proposal submitted. The admin will review it.'
+      );
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to submit proposal');
+      setError(err.response?.data?.message || 'Could not submit the proposal');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleBack = () => {
-    navigate(`/dashboard/university`);
-  };
-
   if (loading) {
-    return (
-      <div className="ds-container ds-muted">
-        <Loader2 className="w-8 h-8 animate-spin mx-auto" />
-        <p className="text-center mt-4">Loading...</p>
-      </div>
-    );
+    return <div className="ds-container ds-muted">Loading...</div>;
   }
 
   if (!challenge) {
     return (
-      <div className="ds-container">
-        <div className="ds-alert ds-alert--error">
-          Challenge not found
+      <div className="ds-container ds-container--narrow">
+        <div className="ds-alert ds-alert--error ds-mb-16" role="alert">
+          This challenge was not found for your university.
+        </div>
+        <Link to="/university/challenges" className="ds-link">
+          Back to challenges
+        </Link>
+      </div>
+    );
+  }
+
+  const status = proposal?.status;
+  const readOnly = status === 'submitted' || status === 'approved';
+
+  const header = (
+    <div className="ds-row ds-mb-24">
+      <div>
+        <h1 className="ds-title">Proposal</h1>
+        <p className="ds-muted" style={{ margin: '4px 0 0' }}>
+          {challenge.title}
+        </p>
+      </div>
+      <Link to="/university/challenges" className="ds-link">
+        Back to challenges
+      </Link>
+    </div>
+  );
+
+  // A new proposal needs an accepted challenge and a team
+  if (!proposal && challenge.status !== 'accepted') {
+    return (
+      <div className="ds-container ds-container--narrow">
+        {header}
+        <div className="ds-alert ds-alert--warning">
+          Accept this challenge first. Its current status is{' '}
+          <strong>{String(challenge.status).replace(/_/g, ' ')}</strong>.
         </div>
       </div>
     );
   }
 
-  if (!team) {
+  if (!proposal && !team) {
     return (
-      <div className="ds-container">
-        <div className="ds-card ds-card__body ds-mb-16">
-          <h1 className="ds-title ds-mb-8">Submit Proposal</h1>
-          <div className="ds-alert ds-alert--warning">
-            <p className="ds-mb-4">You need to create a team before submitting a proposal.</p>
-            <button
-              onClick={() => navigate(`/university/team/${challengeId}`)}
-              className="ds-btn ds-btn--primary"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Create Team First
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (challenge.status !== 'accepted') {
-    return (
-      <div className="ds-container">
-        <div className="ds-card ds-card__body ds-mb-16">
-          <h1 className="ds-title ds-mb-8">Submit Proposal</h1>
-          <div className="ds-alert ds-alert--warning">
-            <p>This challenge must be accepted by your university before you can submit a proposal.</p>
-            <p className="ds-mt-4">Current status: <strong className="ds-capitalize">{challenge.status.replace('_', ' ')}</strong></p>
-          </div>
+      <div className="ds-container ds-container--narrow">
+        {header}
+        <div className="ds-card ds-card__body">
+          <p className="ds-mb-16">Create your team before submitting a proposal.</p>
+          <Link to={`/university/team/${challengeId}`} className="ds-btn ds-btn--primary">
+            Create team
+          </Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="ds-container">
-      <div className="ds-row ds-mb-24">
-        <button
-          onClick={handleBack}
-          className="ds-btn ds-btn--ghost ds-btn--sm ds-mr-4"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back
-        </button>
-        <div>
-          <h1 className="ds-title">Submit Proposal</h1>
-          <p className="ds-muted">{challenge.title}</p>
-        </div>
-      </div>
+    <div className="ds-container ds-container--narrow">
+      {header}
 
       {error && (
         <div className="ds-alert ds-alert--error ds-mb-16" role="alert">
           {error}
         </div>
       )}
+      {success && <div className="ds-alert ds-alert--success ds-mb-16">{success}</div>}
 
-      {success && (
-        <div className="ds-alert ds-alert--success ds-mb-16" role="alert">
-          {success}
+      {status === 'rejected' && (
+        <div className="ds-alert ds-alert--warning ds-mb-16">
+          Your proposal was rejected.
+          {proposal.adminRemarks ? ` Admin remarks: ${proposal.adminRemarks}` : ''} You can
+          improve it below and send it again.
         </div>
       )}
 
-      <div className="ds-card ds-card__body">
-        {proposal && proposal.status !== 'submitted' && (
-          <div className="ds-alert ds-alert--warning ds-mb-16">
-            <p>This proposal has been <strong>{proposal.status}</strong> by admin.</p>
-            {proposal.adminRemarks && (
-              <p className="ds-mt-4">Admin remarks: {proposal.adminRemarks}</p>
+      {readOnly ? (
+        <div className="ds-card">
+          <div className="ds-card__body">
+            <div className="ds-row ds-mb-16">
+              <h2 className="ds-subtitle">Your proposal</h2>
+              <span className={`ds-chip ds-capitalize ${statusChip[status] || ''}`}>
+                {status === 'submitted' ? 'Pending review' : status}
+              </span>
+            </div>
+
+            <p className="ds-overline ds-mb-8">Solution</p>
+            <p style={{ margin: '0 0 20px', whiteSpace: 'pre-wrap' }}>
+              {proposal.solutionDescription}
+            </p>
+
+            {proposal.technologies?.length > 0 && (
+              <div className="ds-mb-16">
+                <p className="ds-overline ds-mb-8">Technologies</p>
+                <div className="ds-chips">
+                  {proposal.technologies.map((tech) => (
+                    <span key={tech} className="ds-chip">
+                      {tech}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="ds-grid ds-grid--2">
+              <div>
+                <p className="ds-overline ds-mb-8">Budget</p>
+                <p className="ds-small" style={{ margin: 0 }}>{money(proposal.budget)}</p>
+              </div>
+              <div>
+                <p className="ds-overline ds-mb-8">Timeline</p>
+                <p className="ds-small" style={{ margin: 0 }}>{proposal.timeline || 'Not given'}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="ds-card__footer">
+            {status === 'approved' ? (
+              <Link to={`/university/project/${challengeId}`} className="ds-btn ds-btn--primary">
+                Go to project
+              </Link>
+            ) : (
+              <p className="ds-small ds-muted" style={{ margin: 0 }}>
+                The admin is reviewing this proposal. You will be notified of the decision.
+              </p>
             )}
           </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="ds-form">
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="ds-card ds-card__body ds-form">
           <div>
             <label htmlFor="solutionDescription" className="ds-label">
-              Solution Description <span className="text-red-500">*</span>
+              Solution description *
             </label>
             <textarea
               id="solutionDescription"
-              className="ds-textarea"
               rows={8}
-              value={formData.solutionDescription}
-              onChange={(e) => handleChange('solutionDescription', e.target.value)}
-              placeholder="Describe your proposed solution in detail. Include methodology, approach, expected outcomes, and how it addresses the challenge requirements."
-              required
+              maxLength={3000}
+              className="ds-textarea"
+              value={form.solutionDescription}
+              onChange={(e) => setForm({ ...form, solutionDescription: e.target.value })}
+              placeholder="Describe your approach, how you will carry it out, and the impact you expect."
             />
-            <p className="ds-caption ds-muted ds-mt-2">
-              Minimum 100 characters. Explain your technical approach, implementation plan, and expected impact.
-            </p>
           </div>
 
           <div>
             <label htmlFor="technologies" className="ds-label">
-              Technologies & Tools
+              Technologies and tools
             </label>
-            <textarea
+            <input
               id="technologies"
-              className="ds-textarea"
-              rows={3}
-              value={formData.technologies}
-              onChange={(e) => handleChange('technologies', e.target.value)}
-              placeholder="React, Node.js, MongoDB, Python, Arduino, MATLAB, etc. (comma-separated)"
+              type="text"
+              className="ds-input"
+              value={form.technologies}
+              onChange={(e) => setForm({ ...form, technologies: e.target.value })}
+              placeholder="React, Node.js, MongoDB, Arduino (comma separated)"
             />
-            <p className="ds-caption ds-muted ds-mt-2">List technologies, frameworks, tools, and platforms you'll use.</p>
           </div>
 
           <div className="ds-grid ds-grid--2">
             <div>
               <label htmlFor="budget" className="ds-label">
-                Estimated Budget (INR)
+                Estimated budget (₹)
               </label>
-              <div className="relative">
-                <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
-                <input
-                  id="budget"
-                  type="number"
-                  className="ds-input pl-10"
-                  value={formData.budget}
-                  onChange={(e) => handleChange('budget', e.target.value)}
-                  placeholder="0"
-                  min="0"
-                  step="1000"
-                />
-              </div>
+              <input
+                id="budget"
+                type="number"
+                min="0"
+                className="ds-input"
+                value={form.budget}
+                onChange={(e) => setForm({ ...form, budget: e.target.value })}
+                placeholder="0"
+              />
             </div>
-
             <div>
               <label htmlFor="timeline" className="ds-label">
                 Timeline
               </label>
-              <div className="relative">
-                <Clock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
-                <input
-                  id="timeline"
-                  type="text"
-                  className="ds-input pl-10"
-                  value={formData.timeline}
-                  onChange={(e) => handleChange('timeline', e.target.value)}
-                  placeholder="e.g., 12 weeks, 6 months"
-                />
-              </div>
+              <input
+                id="timeline"
+                type="text"
+                className="ds-input"
+                value={form.timeline}
+                onChange={(e) => setForm({ ...form, timeline: e.target.value })}
+                placeholder="For example: 12 weeks"
+              />
             </div>
           </div>
 
-          {proposal && proposal.status === 'submitted' && (
-            <div className="ds-alert ds-alert--warning ds-mb-8">
-              <p>This proposal is currently <strong>pending admin review</strong>.</p>
-            </div>
-          )}
-
-          <div className="ds-mt-24 flex gap-4">
-            <button
-              type="submit"
-              disabled={saving || (proposal && proposal.status !== 'submitted')}
-              className="ds-btn ds-btn--primary flex-1"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Submitting...
-                </>
-              ) : proposal && proposal.status !== 'submitted' ? (
-                <>
-                  <FileText className="w-4 h-4" />
-                  Proposal {proposal.status}
-                </>
-              ) : editMode ? (
-                <>
-                  <Save className="w-4 h-4" />
-                  Update Proposal
-                </>
-              ) : (
-                <>
-                  <FileText className="w-4 h-4" />
-                  Submit Proposal
-                </>
-              )}
+          <div>
+            <button type="submit" disabled={saving} className="ds-btn ds-btn--primary">
+              {saving ? 'Submitting...' : status === 'rejected' ? 'Resubmit proposal' : 'Submit proposal'}
             </button>
           </div>
         </form>
-      </div>
+      )}
     </div>
   );
 };

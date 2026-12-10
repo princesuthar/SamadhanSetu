@@ -27,8 +27,8 @@ router.get('/challenge/:challengeId', authorize('university', 'admin', 'citizen'
 // PUT /api/projects/:id/progress - university updates progress
 router.put('/:id/progress', authorize('university'), updateProgress);
 
-// PUT /api/projects/:id/final-report - university submits final report
-router.put('/:id/final-report', authorize('university'), submitFinalReport);
+// PUT /api/projects/:id/final-report - university submits final report (optional PDF in field "images")
+router.put('/:id/final-report', authorize('university'), uploadChallengeFiles, submitFinalReport);
 
 // Admin routes
 router.get('/admin', authorize('admin'), getAllProjects);
