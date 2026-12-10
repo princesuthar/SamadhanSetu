@@ -1,5 +1,9 @@
 const express = require('express');
-const { getUniversityMatches, acceptChallenge } = require('../controllers/universityController');
+const {
+  getAssignedChallenges,
+  getUniversityMatches,
+  acceptChallenge
+} = require('../controllers/universityController');
 const {
   createProfile,
   getMyProfile,
@@ -12,6 +16,9 @@ const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
 
 const router = express.Router();
+
+// Assigned challenges (university only)
+router.get('/assigned', protect, authorize('university'), getAssignedChallenges);
 
 // Matching (admin only, per WORKFLOW.md)
 router.get('/matches/:id', protect, authorize('admin'), getUniversityMatches);

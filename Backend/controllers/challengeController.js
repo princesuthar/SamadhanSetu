@@ -107,7 +107,9 @@ const getChallenges = asyncHandler(async (req, res) => {
 
   // Admin needs to know who submitted each challenge
   if (req.user.role === 'admin') {
-    query = query.populate('submittedBy', 'name email');
+    query = query
+      .populate('submittedBy', 'name email')
+      .populate('assignedUniversity', 'universityName');
   }
 
   const challenges = await query;
@@ -140,6 +142,7 @@ const getChallengeById = asyncHandler(async (req, res) => {
   // Populate only after access is confirmed
   await challenge.populate([
     { path: 'submittedBy', select: 'name email' },
+    { path: 'assignedUniversity', select: 'universityName' },
     { path: 'statusHistory.changedBy', select: 'name role' }
   ]);
 
