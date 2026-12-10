@@ -14,11 +14,13 @@ const milestoneSchema = new mongoose.Schema(
       default: 'pending',
     },
 
-    // Photos or documents proving the work was done (uploaded to Cloudinary later).
+    // Photos or documents proving the work was done (uploaded to Cloudinary).
     evidence: [
       {
         name: { type: String, trim: true },
         url: { type: String, required: true, trim: true },
+        publicId: { type: String, trim: true }, // needed to delete the file from Cloudinary
+        resourceType: { type: String, trim: true },
         uploadedAt: { type: Date, default: Date.now },
       },
     ],
