@@ -212,7 +212,7 @@ const reviewProposal = asyncHandler(async (req, res) => {
   await createNotification(
     proposal.university.user,
     `Proposal ${action === 'approve' ? 'Approved' : 'Rejected'}`,
-    `Your proposal for "${proposal.challenge.title}" has been ${action}ed by admin.${adminRemarks ? ` Remarks: ${adminRemarks}` : ''}`,
+    `Your proposal for "${proposal.challenge.title}" has been ${action === 'approve' ? 'approved' : 'rejected'} by admin.${adminRemarks ? ` Remarks: ${adminRemarks}` : ''}`,
     'challenge',
     proposal._id
   );
