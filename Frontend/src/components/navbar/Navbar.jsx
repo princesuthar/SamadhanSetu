@@ -172,27 +172,27 @@ const Navbar = ({ role, onToggleSidebar }) => {
   const links = NAV_LINKS[role] || [];
 
   return (
-    <nav className="genesis-nav genesis-container fixed top-0 left-0 right-0 z-30 flex items-center justify-between">
-      <div className="flex items-center space-x-3">
+    <nav className="genesis-nav genesis-container fixed top-0 left-0 right-0 z-30 flex items-center justify-between gap-4">
+      <div className="flex items-center space-x-3 min-w-0">
         {onToggleSidebar && (
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="lg:hidden p-2 rounded-md text-gray-600 hover:bg-gray-100"
+            className="lg:hidden p-2 rounded-md text-gray-600 hover:bg-gray-100 shrink-0"
             aria-label="Toggle navigation"
           >
             <Menu className="w-5 h-5" />
           </button>
         )}
-        <Link to={`/dashboard/${role}`} className="text-xl font-bold text-gray-900 tracking-tight">
+        <Link to={`/dashboard/${role}`} className="text-xl font-bold text-gray-900 tracking-tight shrink-0">
           Samadhan<span className="text-indigo-600">Setu</span>
         </Link>
-        <span className={`genesis-chip ${roleColors[role] || 'bg-gray-600'}`}>
+        <span className={`genesis-chip shrink-0 ${roleColors[role] || 'bg-gray-600'}`}>
           {role?.toUpperCase()}
         </span>
 
         {links.length > 0 && (
-          <div className="hidden md:flex items-center space-x-4 pl-3">
+          <div className="hidden xl:flex items-center space-x-4 pl-3 whitespace-nowrap">
             {links.map(([text, path]) => (
               <Link
                 key={path}
@@ -206,7 +206,7 @@ const Navbar = ({ role, onToggleSidebar }) => {
         )}
       </div>
 
-      <div className="flex items-center space-x-4">
+      <div className="flex items-center space-x-3 shrink-0">
         {user?.accountStatus && (
           <span
             className={`hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border capitalize ${
