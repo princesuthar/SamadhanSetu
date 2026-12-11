@@ -164,6 +164,7 @@ const updateProgress = asyncHandler(async (req, res) => {
 const submitFinalReport = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const summary = String(req.body.summary || '').trim();
+  let fileUrl = req.body.fileUrl;
 
   if (!isValidObjectId(id)) {
     return res.status(400).json({ success: false, message: 'Invalid project ID' });
@@ -174,6 +175,7 @@ const submitFinalReport = asyncHandler(async (req, res) => {
   if (fileUrl !== undefined && typeof fileUrl !== 'string') {
     return res.status(400).json({ success: false, message: 'Evidence URL must be a string' });
   }
+  fileUrl = (fileUrl || '').trim();
   if (fileUrl) {
     try {
       const evidenceUrl = new URL(fileUrl);
@@ -203,7 +205,6 @@ const submitFinalReport = asyncHandler(async (req, res) => {
   }
 
   // Upload the attached file only after every check has passed
-  let fileUrl = req.body.fileUrl || '';
   let uploaded = null;
 
   if (req.files && req.files.length > 0) {
